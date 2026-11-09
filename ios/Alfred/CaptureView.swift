@@ -3,19 +3,19 @@ import SwiftUI
 /// Main screen: the conversation with Alfred, a text box and a big mic button.
 struct CaptureView: View {
     @Environment(Store.self) private var store
-    @Environment(\.scenePhase) private var scenePhase
     @State private var speech = Speech()
     @State private var text = ""
-    @State private var sending = false
     @State private var showSettings = false
     @FocusState private var typing: Bool
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if let me = store.me, !me.notion.connected {
+                if !store.hasClaudeKey || !store.notionReady {
                     Button { showSettings = true } label: {
-                        Text("Connect Notion so Alfred can file things for you →")
+                        Text(store.hasClaudeKey
+                             ? "Connect Notion so Alfred can file things for you →"
+                             : "Add your Claude key and Notion in Settings to get started →")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -36,13 +36,9 @@ struct CaptureView: View {
                         .accessibilityLabel("Settings")
                 }
             }
-            .sheet(isPresented: $showSettings, onDismiss: { Task { await store.refreshMe() } }) {
+            .sheet(isPresented: $showSettings, onDismiss: { store.refreshSettings() }) {
                 SettingsView()
             }
-        }
-        .task { await store.load() }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await store.load() } }
         }
     }
 
@@ -82,10 +78,6 @@ struct CaptureView: View {
                 HStack {
                     Text(err).font(.caption).foregroundStyle(.red)
                     Spacer()
-                    if let unsent = store.unsent {
-                        Button("Retry") { Task { await send(unsent, source: "voice") } }
-                            .font(.caption).buttonStyle(.bordered)
-                    }
                 }
             }
             if speech.state == .listening {
@@ -105,15 +97,15 @@ struct CaptureView: View {
                     .padding(.vertical, 9)
                     .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
                 Button {
-                    Task { await send(text, source: "text") }
+                    send(text, source: "text")
                 } label: {
-                    Image(systemName: sending ? "ellipsis" : "arrow.up")
+                    Image(systemName: "arrow.up")
                         .font(.body.weight(.semibold))
                         .frame(width: 38, height: 38)
                         .background(Color(.label), in: Circle())
                         .foregroundStyle(Color(.systemBackground))
                 }
-                .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .opacity(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.4 : 1)
                 .accessibilityLabel("Send")
             }
@@ -141,18 +133,15 @@ struct CaptureView: View {
         Task {
             if speech.state == .listening {
                 let heard = await speech.stop()
-                if !heard.isEmpty { await send(heard, source: "voice") }
+                if !heard.isEmpty { send(heard, source: "voice") }
             } else {
                 await speech.start()
             }
         }
     }
 
-    private func send(_ value: String, source: String) async {
-        sending = true
-        let ok = await store.send(value, source: source)
-        if ok, source == "text" { text = "" }
-        if !ok, source == "voice" { text = value }  // keep the words editable on failure
-        sending = false
+    private func send(_ value: String, source: String) {
+        store.send(value, source: source)
+        if source == "text" { text = "" }
     }
 }

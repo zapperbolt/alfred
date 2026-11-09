@@ -23,12 +23,6 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: Alfred/Info.plist
-      configs:
-        # Debug talks to the API running on this Mac over Wi-Fi.
-        Debug:
-          ALFRED_API_URL: http://192.168.0.3:8000
-        Release:
-          ALFRED_API_URL: https://alfred-api.onrender.com
     info:
       path: Alfred/Info.plist
       properties:
@@ -38,15 +32,5 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIApplicationSupportsIndirectInputEvents: true
-        AlfredAPIURL: $(ALFRED_API_URL)
-        # Leave empty to run against the backend's development user (no sign-in).
-        AlfredSupabaseURL: ""
-        AlfredSupabaseAnonKey: ""
-        NSMicrophoneUsageDescription: Alfred listens while you hold the mic so you can capture thoughts by voice.
+        NSMicrophoneUsageDescription: Alfred listens when you tap the mic so you can capture thoughts by voice.
         NSSpeechRecognitionUsageDescription: Alfred turns what you say into text on your iPhone.
-        NSLocalNetworkUsageDescription: Alfred connects to its server on your local network during development.
-        NSAppTransportSecurity:
-          NSAllowsLocalNetworking: true
-        CFBundleURLTypes:
-          - CFBundleURLName: com.zapperbolt.alfred
-            CFBundleURLSchemes: [alfred]

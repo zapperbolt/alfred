@@ -91,37 +91,16 @@ struct SavedRecord: Codable, Hashable {
     }
 }
 
+/// One capture, stored on the phone. The raw input is never modified.
 struct Capture: Codable, Identifiable, Hashable {
-    var id: String
+    var id = UUID().uuidString
     var source: String
     var rawInput: String
-    var status: CaptureStatus
+    var status: CaptureStatus = .processing
     var proposal: Proposal?
-    var answers: [String]
-    var saved: [SavedRecord]
+    var answers: [String] = []
+    var saved: [SavedRecord] = []
+    var inboxPageId: String?
     var error: String?
-    var createdAt: String
-
-    enum CodingKeys: String, CodingKey {
-        case id, source, status, proposal, answers, saved, error
-        case rawInput = "raw_input", createdAt = "created_at"
-    }
-}
-
-struct Me: Codable {
-    struct Notion: Codable {
-        var connected: Bool
-        var workspaceName: String?
-        var rootPageUrl: String?
-        enum CodingKeys: String, CodingKey {
-            case connected
-            case workspaceName = "workspace_name", rootPageUrl = "root_page_url"
-        }
-    }
-    var userId: String
-    var notion: Notion
-    enum CodingKeys: String, CodingKey {
-        case notion
-        case userId = "user_id"
-    }
+    var createdAt = Date()
 }

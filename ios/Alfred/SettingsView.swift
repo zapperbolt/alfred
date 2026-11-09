@@ -1,66 +1,75 @@
-import AuthenticationServices
 import SwiftUI
 
 struct SettingsView: View {
     @Environment(Store.self) private var store
-    @Environment(Auth.self) private var auth
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.webAuthenticationSession) private var webAuth
-    @State private var busy = false
+
+    @State private var claudeKey = Secrets.get(.claudeAPIKey) ?? ""
+    @State private var notionToken = Secrets.get(.notionToken) ?? ""
+    @State private var model = Prefs.model
+    @State private var settingUp = false
     @State private var message: String?
+    @State private var notionReady = !Prefs.dataSources.isEmpty
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    if let me = store.me {
-                        if me.notion.connected {
-                            LabeledContent("Connected to", value: me.notion.workspaceName ?? "your workspace")
-                            if let url = me.notion.rootPageUrl.flatMap(URL.init(string:)) {
-                                Link("Open Alfred in Notion", destination: url)
-                            }
-                            Button("Disconnect", role: .destructive) {
-                                Task {
-                                    busy = true
-                                    try? await store.api.notionDisconnect()
-                                    await store.refreshMe()
-                                    busy = false
-                                }
-                            }
-                        } else {
-                            Button {
-                                Task { await connectNotion() }
-                            } label: {
-                                HStack {
-                                    Text("Connect Notion")
-                                    if busy { Spacer(); ProgressView() }
-                                }
-                            }
+                    SecureField("sk-ant-…", text: $claudeKey)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onChange(of: claudeKey) { _, v in Secrets.set(.claudeAPIKey, v) }
+                    Picker("Model", selection: $model) {
+                        ForEach(Claude.models, id: \.id) { Text($0.label).tag($0.id) }
+                    }
+                    .onChange(of: model) { _, v in Prefs.model = v }
+                } header: {
+                    Text("Claude")
+                } footer: {
+                    Text("Create a key at console.anthropic.com → API keys. It's stored only in this iPhone's Keychain. Haiku costs a fraction of a cent per capture; Opus is smarter and costs more.")
+                }
+
+                Section {
+                    SecureField("ntn_…", text: $notionToken)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onChange(of: notionToken) { _, v in Secrets.set(.notionToken, v) }
+
+                    if notionReady {
+                        Label("Alfred's databases are set up", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                        if let url = Prefs.notionRootURL.flatMap(URL.init(string:)) {
+                            Link("Open Alfred in Notion", destination: url)
+                        }
+                        Button("Set up again in a new page", role: .destructive) {
+                            Prefs.dataSources = [:]
+                            Prefs.notionRootURL = nil
+                            notionReady = false
                         }
                     } else {
-                        ProgressView()
+                        Button {
+                            Task { await setUp() }
+                        } label: {
+                            HStack {
+                                Text("Set up Alfred in Notion")
+                                if settingUp { Spacer(); ProgressView() }
+                            }
+                        }
+                        .disabled(settingUp || notionToken.isEmpty)
                     }
                     if let message { Text(message).font(.footnote) }
                 } header: {
                     Text("Notion")
                 } footer: {
-                    Text("Alfred creates an \"Alfred\" page with Inbox, Tasks, Journal, Goals, Habits and Ideas & Memories databases. When Notion asks which pages to share, pick any page.")
+                    Text("""
+                    1. Go to notion.so/profile/integrations → New integration (Internal), name it Alfred, copy the secret.
+                    2. In Notion, open any page → ••• → Connections → add Alfred.
+                    3. Paste the secret here and tap Set up. Alfred creates an "Alfred" page with Inbox, Tasks, Journal, Goals, Habits and Ideas & Memories.
+                    """)
                 }
-                .disabled(busy)
 
                 Section("Voice") {
-                    Text("Speech is turned into text on your iPhone.")
-                        .foregroundStyle(.secondary)
-                }
-
-                Section("Server") {
-                    Text(Config.apiURL.absoluteString).font(.footnote.monospaced()).foregroundStyle(.secondary)
-                }
-
-                if Config.authEnabled {
-                    Section {
-                        Button("Sign out", role: .destructive) { auth.signOut() }
-                    }
+                    Text("Speech is turned into text on your iPhone.").foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("Settings")
@@ -68,85 +77,22 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-            .task { await store.refreshMe() }
         }
     }
 
-    private func connectNotion() async {
-        busy = true
+    private func setUp() async {
+        settingUp = true
         message = nil
-        defer { busy = false }
+        defer { settingUp = false }
         do {
-            let url = try await store.api.notionAuthorizeURL()
-            let callback = try await webAuth.authenticate(using: url, callbackURLScheme: "alfred", preferredBrowserSession: .shared)
-            let status = URLComponents(url: callback, resolvingAgainstBaseURL: false)?
-                .queryItems?.first(where: { $0.name == "notion" })?.value
-            message = switch status {
-            case "connected": "Notion is connected. Alfred set up your databases."
-            case "cancelled": "Notion connection was cancelled."
-            case "invalid_state": "That connection link expired. Try again."
-            default: "Couldn't finish connecting Notion. Try again, and share at least one page with Alfred."
-            }
-            await store.refreshMe()
-        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
-            message = nil
+            let result = try await Notion.setUpWorkspace()
+            Prefs.dataSources = result.dataSources
+            Prefs.notionRootURL = result.rootURL
+            notionReady = true
+            message = "Done. Your Alfred page is ready in Notion."
+            store.refreshSettings()
         } catch {
             message = error.localizedDescription
-        }
-    }
-}
-
-struct LoginView: View {
-    @Environment(Auth.self) private var auth
-    @State private var email = ""
-    @State private var code = ""
-    @State private var sent = false
-    @State private var busy = false
-    @State private var error: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Spacer()
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Alfred").font(.largeTitle.bold())
-                Text("Speak your thoughts. Alfred files them in Notion.").foregroundStyle(.secondary)
-            }
-            if !sent {
-                TextField("you@example.com", text: $email)
-                    .textContentType(.emailAddress)
-                    .keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .textFieldStyle(.roundedBorder)
-                Button { go { try await auth.sendCode(email: email); sent = true } } label: {
-                    Text("Email me a code").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(busy || email.isEmpty)
-            } else {
-                Text("Enter the code sent to \(email).").foregroundStyle(.secondary)
-                TextField("123456", text: $code)
-                    .textContentType(.oneTimeCode)
-                    .keyboardType(.numberPad)
-                    .textFieldStyle(.roundedBorder)
-                Button { go { try await auth.verify(email: email, code: code) } } label: {
-                    Text("Sign in").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(busy || code.isEmpty)
-                Button("Use a different email") { sent = false; code = "" }
-            }
-            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
-            Spacer()
-        }
-        .padding(28)
-    }
-
-    private func go(_ work: @escaping () async throws -> Void) {
-        busy = true
-        error = nil
-        Task {
-            do { try await work() } catch { self.error = error.localizedDescription }
-            busy = false
         }
     }
 }

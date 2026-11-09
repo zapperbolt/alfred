@@ -76,10 +76,10 @@ private struct AlfredBubble: View {
                 Text(capture.error ?? "That didn't work.").foregroundStyle(.red)
                 Text("Your original words are kept.").font(.caption).foregroundStyle(.secondary)
                 HStack {
-                    Button("Try again") { run { try await store.api.retry(capture.id) } }
+                    Button("Try again") { store.retry(capture.id) }
                         .buttonStyle(.borderedProminent)
-                    if store.me?.notion.connected == true {
-                        Button("Save to Inbox as is") { run { try await store.api.confirm(capture.id, items: []) } }
+                    if store.notionReady {
+                        Button("Save to Inbox as is") { run { await store.confirm(capture.id, items: []) } }
                             .buttonStyle(.bordered)
                     }
                 }
@@ -104,11 +104,11 @@ private struct AlfredBubble: View {
         if let error { Text(error).font(.caption).foregroundStyle(.red) }
     }
 
-    private func run(_ action: @escaping () async throws -> Capture) {
+    private func run(_ action: @escaping () async -> Void) {
         busy = true
         error = nil
         Task {
-            do { try await store.act(action) } catch { self.error = error.localizedDescription }
+            await action()
             busy = false
         }
     }
@@ -130,12 +130,12 @@ private struct ReviewForm: View {
     @Environment(Store.self) private var store
     let capture: Capture
     let busy: Bool
-    let run: (@escaping () async throws -> Capture) -> Void
+    let run: (@escaping () async -> Void) -> Void
 
     @State private var items: [Item]
     @State private var answer = ""
 
-    init(capture: Capture, busy: Bool, run: @escaping (@escaping () async throws -> Capture) -> Void) {
+    init(capture: Capture, busy: Bool, run: @escaping (@escaping () async -> Void) -> Void) {
         self.capture = capture
         self.busy = busy
         self.run = run
@@ -171,17 +171,17 @@ private struct ReviewForm: View {
                 .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
             }
 
-            let connected = store.me?.notion.connected == true
+            let connected = store.notionReady
             HStack {
                 Button {
                     let toSave = items
-                    run { try await store.api.confirm(capture.id, items: toSave) }
+                    run { await store.confirm(capture.id, items: toSave) }
                 } label: {
                     if busy { ProgressView() } else { Text("Save to Notion") }
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(busy || !connected)
-                Button("Discard") { run { try await store.api.discard(capture.id) } }
+                Button("Discard") { store.discard(capture.id) }
                     .buttonStyle(.borderless)
                     .disabled(busy)
             }
@@ -194,7 +194,7 @@ private struct ReviewForm: View {
     private func sendAnswer() {
         let a = answer.trimmingCharacters(in: .whitespaces)
         guard !a.isEmpty else { return }
-        run { try await store.api.answer(capture.id, a) }
+        store.answer(capture.id, a)
     }
 }
 

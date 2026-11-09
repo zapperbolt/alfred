@@ -2,14 +2,28 @@
 
 Open Alfred, speak your thoughts, and they get organised into Notion.
 
-- **`ios/`**: native SwiftUI iPhone app (on-device speech recognition, same backend).
-- **`frontend/`**: Next.js 16 PWA (React, TypeScript, Tailwind, shadcn/ui). Capture screen, review/correction, settings.
-- **`backend/`**: FastAPI. Claude extraction, Notion OAuth and writes, speech-to-text, capture state.
-- **`supabase/schema.sql`**: operational tables (captures, encrypted Notion tokens, OAuth state).
+**The iPhone app (`ios/`) is the main app and needs no server.** It calls Claude and Notion directly with your own keys, stored in the iPhone's Keychain. Hosting, database and sign-in all cost nothing; the only cost is Claude usage (a fraction of a cent per capture on Haiku 5.5).
 
-Notion is the source of truth for your organised information. Supabase only stores auth, credentials and processing state.
+- **`ios/`**: native SwiftUI iPhone app. On-device speech recognition, Claude extraction, Notion setup and writes, captures kept on the phone.
+- **`backend/`, `frontend/`, `supabase/`**: the earlier server-based version (FastAPI + Next.js PWA). Not needed for the iPhone app; kept for a possible multi-user or web version later.
 
-## How a capture flows
+Notion is the source of truth for your organised information.
+
+## iPhone app setup
+
+1. **Claude key:** console.anthropic.com → API keys. Paste it in Alfred → Settings. Choose Haiku 5.5 (cheapest) or Opus 5.5 (smartest).
+2. **Notion:** notion.so/profile/integrations → New integration (Internal) → copy the secret. In Notion, open any page → ••• → Connections → add the integration. Paste the secret in Alfred → Settings → **Set up Alfred in Notion**.
+3. Tap the mic and talk.
+
+Build and install (from a Mac with Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen)):
+
+```bash
+cd ios && xcodegen generate && open Alfred.xcodeproj
+```
+
+Pick your iPhone and press Run. With a free Apple ID, the install expires after 7 days; run it again to renew.
+
+## How a capture flows (server version)
 
 1. You speak or type. Voice is transcribed on the server (OpenAI `gpt-4o-transcribe`) when `OPENAI_API_KEY` is set. Otherwise the browser's own speech recognition does it.
 2. The backend saves the raw input right away (it is never modified) and processes it in the background:
@@ -36,7 +50,7 @@ On first connect, Alfred creates an **Alfred** page containing these databases:
 
 It uses Notion API version `2026-03-11` (data sources, Markdown page bodies).
 
-## Run locally
+## Run the server version locally
 
 Requirements: Python 3.12+, Node 20+.
 
@@ -74,21 +88,7 @@ Tests:
 cd backend && .venv/bin/python -m pytest
 ```
 
-## iPhone app (`ios/`)
-
-SwiftUI, iOS 18+. Voice uses Apple's speech recognizer on the device, so no transcription key is needed. Notion connects in Settings and returns to the app through the `alfred://` URL scheme.
-
-The project is generated from `ios/project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen):
-
-```bash
-cd ios && xcodegen generate && open Alfred.xcodeproj
-```
-
-- **Debug** builds talk to `http://192.168.0.3:8000`, the API running on the Mac over Wi-Fi. Change `ALFRED_API_URL` in `project.yml` if the Mac's address changes, and start the API with `--host 0.0.0.0`.
-- **Release** builds talk to `https://alfred-api.onrender.com`; update this once the API is deployed.
-- To turn on sign-in, set `AlfredSupabaseURL` and `AlfredSupabaseAnonKey` in `project.yml`. Leave them empty to use the backend's development user.
-
-## Deploy
+## Deploy (server version)
 
 1. **Supabase**: create a project and run `supabase/schema.sql` in the SQL editor. Under Authentication → Email, edit the sign-in email template to include `{{ .Token }}`. Alfred signs in with a 6-digit code rather than a magic link, because links open in the browser instead of the installed app. Copy the project URL, the anon key, and the **transaction pooler** connection string (`DATABASE_URL`).
 2. **Render** (API): create a Blueprint from `render.yaml` and fill in the env vars. `API_URL` is the Render URL; `FRONTEND_URL` is the Vercel URL.
