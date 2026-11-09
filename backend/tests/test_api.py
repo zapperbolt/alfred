@@ -150,3 +150,17 @@ def test_auth_required_outside_development(env, monkeypatch):
     monkeypatch.setenv("ENVIRONMENT", "production")
     get_settings.cache_clear()
     assert client.get("/captures").status_code == 401
+
+
+def test_notion_callback_returns_to_app_or_web(env, monkeypatch):
+    client, store, *_ = env
+    monkeypatch.setenv("NOTION_CLIENT_ID", "cid")
+    get_settings.cache_clear()
+    app_url = client.get("/notion/authorize?client=app").json()["url"]
+    app_state = app_url.split("state=")[1]
+    r = client.get(f"/notion/callback?state={app_state}&error=access_denied", follow_redirects=False)
+    assert r.headers["location"] == "alfred://notion?notion=cancelled"
+
+    web_state = client.get("/notion/authorize").json()["url"].split("state=")[1]
+    r = client.get(f"/notion/callback?state={web_state}&error=access_denied", follow_redirects=False)
+    assert r.headers["location"] == "http://localhost:3000/settings?notion=cancelled"

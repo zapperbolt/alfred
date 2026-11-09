@@ -2,6 +2,7 @@
 
 Open Alfred, speak your thoughts, and they get organised into Notion.
 
+- **`ios/`**: native SwiftUI iPhone app (on-device speech recognition, same backend).
 - **`frontend/`**: Next.js 16 PWA (React, TypeScript, Tailwind, shadcn/ui). Capture screen, review/correction, settings.
 - **`backend/`**: FastAPI. Claude extraction, Notion OAuth and writes, speech-to-text, capture state.
 - **`supabase/schema.sql`**: operational tables (captures, encrypted Notion tokens, OAuth state).
@@ -72,6 +73,20 @@ Tests:
 ```bash
 cd backend && .venv/bin/python -m pytest
 ```
+
+## iPhone app (`ios/`)
+
+SwiftUI, iOS 18+. Voice uses Apple's speech recognizer on the device, so no transcription key is needed. Notion connects in Settings and returns to the app through the `alfred://` URL scheme.
+
+The project is generated from `ios/project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen):
+
+```bash
+cd ios && xcodegen generate && open Alfred.xcodeproj
+```
+
+- **Debug** builds talk to `http://192.168.0.3:8000`, the API running on the Mac over Wi-Fi. Change `ALFRED_API_URL` in `project.yml` if the Mac's address changes, and start the API with `--host 0.0.0.0`.
+- **Release** builds talk to `https://alfred-api.onrender.com`; update this once the API is deployed.
+- To turn on sign-in, set `AlfredSupabaseURL` and `AlfredSupabaseAnonKey` in `project.yml`. Leave them empty to use the backend's development user.
 
 ## Deploy
 

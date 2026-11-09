@@ -30,7 +30,7 @@ class Store(Protocol):
     async def get_connection(self, user_id: str) -> NotionConnection | None: ...
     async def save_connection(self, conn: NotionConnection) -> None: ...
     async def delete_connection(self, user_id: str) -> None: ...
-    async def create_oauth_state(self, user_id: str) -> str: ...
+    async def create_oauth_state(self, user_id: str, prefix: str = "") -> str: ...
     async def consume_oauth_state(self, state: str) -> str | None: ...
 
 
@@ -82,8 +82,8 @@ class MemoryStore:
     async def delete_connection(self, user_id):
         self.connections.pop(user_id, None)
 
-    async def create_oauth_state(self, user_id):
-        state = secrets.token_urlsafe(32)
+    async def create_oauth_state(self, user_id, prefix=""):
+        state = prefix + secrets.token_urlsafe(32)
         self.states[state] = (user_id, _now())
         return state
 
@@ -209,8 +209,8 @@ class PostgresStore:
         async with self.pool.connection() as conn:
             await conn.execute("delete from notion_connections where user_id = %s", (user_id,))
 
-    async def create_oauth_state(self, user_id):
-        state = secrets.token_urlsafe(32)
+    async def create_oauth_state(self, user_id, prefix=""):
+        state = prefix + secrets.token_urlsafe(32)
         async with self.pool.connection() as conn:
             await conn.execute(
                 "insert into oauth_states (state, user_id) values (%s, %s)", (state, user_id)

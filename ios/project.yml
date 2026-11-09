@@ -1,0 +1,52 @@
+name: Alfred
+options:
+  bundleIdPrefix: com.zapperbolt
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: PVK97G6N82
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Alfred:
+    type: application
+    platform: iOS
+    sources: [Alfred]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zapperbolt.alfred
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Alfred/Info.plist
+      configs:
+        # Debug talks to the API running on this Mac over Wi-Fi.
+        Debug:
+          ALFRED_API_URL: http://192.168.0.3:8000
+        Release:
+          ALFRED_API_URL: https://alfred-api.onrender.com
+    info:
+      path: Alfred/Info.plist
+      properties:
+        CFBundleDisplayName: Alfred
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSupportsIndirectInputEvents: true
+        AlfredAPIURL: $(ALFRED_API_URL)
+        # Leave empty to run against the backend's development user (no sign-in).
+        AlfredSupabaseURL: ""
+        AlfredSupabaseAnonKey: ""
+        NSMicrophoneUsageDescription: Alfred listens while you hold the mic so you can capture thoughts by voice.
+        NSSpeechRecognitionUsageDescription: Alfred turns what you say into text on your iPhone.
+        NSLocalNetworkUsageDescription: Alfred connects to its server on your local network during development.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.zapperbolt.alfred
+            CFBundleURLSchemes: [alfred]

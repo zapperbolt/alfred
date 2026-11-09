@@ -128,12 +128,21 @@ async def me(user_id: str = Depends(current_user), store: Store = Depends(get_st
     }
 
 
+APP_STATE_PREFIX = "app."
+APP_RETURN_URL = "alfred://notion"
+
+
 @app.get("/notion/authorize")
-async def notion_authorize(user_id: str = Depends(current_user), store: Store = Depends(get_store)):
+async def notion_authorize(
+    client: Literal["web", "app"] = "web",
+    user_id: str = Depends(current_user),
+    store: Store = Depends(get_store),
+):
     s = get_settings()
     if not s.notion_client_id:
         raise HTTPException(503, "Notion integration is not configured on the server")
-    state = await store.create_oauth_state(user_id)
+    # The iOS app gets sent back through its URL scheme instead of the web settings page.
+    state = await store.create_oauth_state(user_id, APP_STATE_PREFIX if client == "app" else "")
     return {"url": notion.authorize_url(state)}
 
 
@@ -144,12 +153,20 @@ async def notion_callback(
     error: str | None = None,
     store: Store = Depends(get_store),
 ):
-    front = get_settings().frontend_url.rstrip("/")
+    base = (
+        APP_RETURN_URL
+        if state.startswith(APP_STATE_PREFIX)
+        else f"{get_settings().frontend_url.rstrip('/')}/settings"
+    )
+
+    def back(status: str) -> RedirectResponse:
+        return RedirectResponse(f"{base}?notion={status}")
+
     user_id = await store.consume_oauth_state(state) if state else None
     if not user_id:
-        return RedirectResponse(f"{front}/settings?notion=invalid_state")
+        return back("invalid_state")
     if error or not code:
-        return RedirectResponse(f"{front}/settings?notion=cancelled")
+        return back("cancelled")
 
     try:
         tokens = await notion.exchange_code(code)
@@ -178,8 +195,8 @@ async def notion_callback(
             await store.save_connection(conn)
     except notion.NotionError as e:
         log.warning("Notion connect failed: %s", e)
-        return RedirectResponse(f"{front}/settings?notion=error")
-    return RedirectResponse(f"{front}/settings?notion=connected")
+        return back("error")
+    return back("connected")
 
 
 @app.delete("/notion/connection")
