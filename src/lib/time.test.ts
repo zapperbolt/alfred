@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, daysBetween, isIsoDate, localHour, localWeekday, nowLocalLabel, todayIn, weekStart } from './time';
+import { addDays, daysBetween, isIsoDate, localHour, localWeekday, nowLocalLabel, startOfDayUtc, todayIn, weekStart } from './time';
 
 describe('time in the owner timezone', () => {
 	it('today flips at local midnight, not UTC', () => {
@@ -25,5 +25,16 @@ describe('time in the owner timezone', () => {
 	});
 	it('label for prompts', () => {
 		expect(nowLocalLabel('Asia/Singapore', new Date('2026-11-30T01:15:00Z'))).toBe('Monday 2026-11-30 09:15');
+	});
+});
+
+describe('startOfDayUtc', () => {
+	it('is the UTC instant a local day begins, half-hour offsets and DST included', () => {
+		expect(startOfDayUtc('2026-11-30', 'Asia/Singapore')).toBe('2026-11-29T16:00:00.000Z');
+		expect(startOfDayUtc('2026-11-30', 'Asia/Kolkata')).toBe('2026-11-29T18:30:00.000Z');
+		expect(startOfDayUtc('2026-11-30', 'America/St_Johns')).toBe('2026-11-30T03:30:00.000Z');
+		expect(startOfDayUtc('2026-03-08', 'America/New_York')).toBe('2026-03-08T05:00:00.000Z'); // DST starts at 02:00
+		expect(startOfDayUtc('2026-03-09', 'America/New_York')).toBe('2026-03-09T04:00:00.000Z');
+		expect(startOfDayUtc('2026-11-30', 'UTC')).toBe('2026-11-30T00:00:00.000Z');
 	});
 });

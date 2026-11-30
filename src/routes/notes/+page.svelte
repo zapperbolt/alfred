@@ -55,14 +55,18 @@
 	let revisit = $state('');
 	let status = $state<'want' | 'doing' | 'done'>('want');
 
+	// Follow the URL only when it changes, not on every refresh after a save.
+	const openParam = $derived(data.open);
+	const typeParam = $derived(data.type);
 	$effect(() => {
-		if (data.open) openId = data.open;
+		if (openParam) openId = openParam;
 	});
 	// Adding from a filtered list adds that kind.
 	$effect(() => {
-		const t = data.type as NoteType;
+		const t = typeParam as NoteType;
 		kind = KINDS.some((k) => k.id === t) ? t : 'note';
 	});
+	let busy = $state(false);
 
 	const tags = (t: string) => {
 		try {
@@ -114,7 +118,8 @@
 	const save = (id: string, body: Record<string, unknown>) => act(api.patch('notes', id, body));
 
 	async function add() {
-		if (!title.trim()) return;
+		if (!title.trim() || busy) return;
+		busy = true;
 		const body: Record<string, unknown> = { title, type: kind };
 		if (kind === 'link' && url.trim()) body.url = url.trim();
 		if (kind === 'decision') {
@@ -126,6 +131,10 @@
 			title = url = why = revisit = '';
 			status = 'want';
 		}
+		busy = false;
+	}
+	function remove(n: Note) {
+		if (confirm(`Delete “${n.title}”?`)) void act(api.remove('notes', n.id));
 	}
 </script>
 
@@ -139,7 +148,14 @@
 				<button type="button" class="chip" aria-pressed={data.type === f.id} onclick={() => go({ type: f.id })}>{f.label}</button>
 			{/each}
 		</div>
-		{#if data.tag}<p class="text-sm text-muted">Tagged “{data.tag}” · <button type="button" class="btn-text accent" onclick={() => go({ tag: '' })}>clear</button></p>{/if}
+		{#if data.tag}
+			<div class="flex items-center gap-2 text-sm text-muted">
+				<span>Tagged</span>
+				<button type="button" class="chip on max-w-full text-ink" aria-label="Clear the tag {data.tag}" onclick={() => go({ tag: '' })}>
+					<span class="truncate">#{data.tag}</span><Icon name="x" size={14} class="shrink-0" />
+				</button>
+			</div>
+		{/if}
 	</div>
 
 	<form
@@ -151,7 +167,7 @@
 	>
 		<div class="flex gap-2">
 			<input class="field flex-1" bind:value={title} placeholder={kind === 'link' ? 'What is it?' : kind === 'decision' ? 'What did you decide?' : 'Write a note'} aria-label="New note" />
-			<button class="btn-ghost w-12 px-0" disabled={!title.trim()} aria-label="Add note"><Icon name="plus" /></button>
+			<button class="btn-ghost w-12 shrink-0 px-0!" disabled={!title.trim() || busy} aria-label="Add note"><Icon name="plus" /></button>
 		</div>
 		{#if title.trim()}
 			<div class="card flex flex-col gap-4">
@@ -166,19 +182,19 @@
 				{#if kind === 'link'}
 					<label><span class="label">Web address</span><input class="field" type="url" inputmode="url" bind:value={url} placeholder="https://" /></label>
 				{:else if kind === 'decision'}
-					<label><span class="label">Why I'm choosing this</span><textarea class="field min-h-24" bind:value={why}></textarea></label>
+					<label><span class="label">Why I'm choosing this</span><textarea class="field" bind:value={why}></textarea></label>
 					<label><span class="label">Look back on</span><input class="field" type="date" bind:value={revisit} min={data.today} /></label>
 				{:else if hasStatus(kind)}
 					<div>
 						<span class="label">Where it stands</span>
-						<div class="flex gap-2">
+						<div class="flex flex-wrap gap-2">
 							{#each STATUSES as s (s.id)}
 								<button type="button" class="chip" aria-pressed={status === s.id} onclick={() => (status = s.id)}>{s.label}</button>
 							{/each}
 						</div>
 					</div>
 				{/if}
-				<button class="btn">Add {KINDS.find((k) => k.id === kind)?.label.toLowerCase()}</button>
+				<button class="btn" disabled={busy}>Add {KINDS.find((k) => k.id === kind)?.label.toLowerCase()}</button>
 			</div>
 		{/if}
 	</form>
@@ -196,12 +212,17 @@
 							aria-label={n.pinned ? `Unmark ${n.title} as important` : `Mark ${n.title} as important`}
 							onclick={() => save(n.id, { pinned: n.pinned ? 0 : 1 })}><Icon name="star" size={20} /></button
 						>
-						<button type="button" class="flex min-h-11 flex-1 flex-col justify-center text-left" onclick={() => (openId = openId === n.id ? null : n.id)}>
-							<span class="leading-snug {hasStatus(n.type) && n.status === 'done' ? 'text-muted' : ''}">{n.title}</span>
-							<span class="text-xs text-muted">{meta(n)}</span>
+						<button
+							type="button"
+							class="flex min-h-11 min-w-0 flex-1 flex-col justify-center text-left"
+							aria-expanded={openId === n.id}
+							onclick={() => (openId = openId === n.id ? null : n.id)}
+						>
+							<span class="leading-snug break-words {hasStatus(n.type) && n.status === 'done' ? 'text-muted' : ''}">{n.title}</span>
+							<span class="truncate text-xs text-muted">{meta(n)}</span>
 						</button>
 						{#if n.type === 'link' && n.url}
-							<a href={n.url} target="_blank" rel="noopener noreferrer" class="flex h-11 w-11 shrink-0 items-center justify-center text-muted" aria-label="Open {host(n.url)}"><Icon name="right" size={18} /></a>
+							<a href={n.url} target="_blank" rel="noopener noreferrer" class="-mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-muted hover:text-ink" aria-label="Open {host(n.url)}"><Icon name="right" size={18} /></a>
 						{/if}
 					</div>
 					{#if openId === n.id}
@@ -214,7 +235,7 @@
 							{#if hasStatus(n.type)}
 								<div>
 									<span class="label">Where it stands</span>
-									<div class="flex gap-2">
+									<div class="flex flex-wrap gap-2">
 										{#each STATUSES as s (s.id)}
 											<button type="button" class="chip" aria-pressed={(n.status ?? 'want') === s.id} onclick={() => save(n.id, { status: s.id })}>{s.label}</button>
 										{/each}
@@ -223,21 +244,21 @@
 							{/if}
 							<label>
 								<span class="label">{n.type === 'decision' ? "Why I'm choosing this" : 'More about it'}</span>
-								<textarea class="field min-h-24" value={n.details} onchange={(e) => save(n.id, { details: e.currentTarget.value })}></textarea>
+								<textarea class="field" value={n.details} onchange={(e) => save(n.id, { details: e.currentTarget.value })}></textarea>
 							</label>
 							{#if n.type === 'decision'}
 								<label><span class="label">Look back on</span><input class="field" type="date" value={n.revisit_date ?? ''} onchange={(e) => save(n.id, { revisit_date: e.currentTarget.value })} /></label>
 								{#if n.outcome || !n.revisit_date || n.revisit_date <= data.today}
 									<label
 										><span class="label">How it turned out</span>
-										<textarea class="field min-h-24" value={n.outcome ?? ''} onchange={(e) => save(n.id, { outcome: e.currentTarget.value })}></textarea>
+										<textarea class="field" value={n.outcome ?? ''} onchange={(e) => save(n.id, { outcome: e.currentTarget.value })}></textarea>
 									</label>
 								{/if}
 							{/if}
 							<div class="flex flex-wrap gap-2">
-								{#each tags(n.tags) as t (t)}<button type="button" class="chip" onclick={() => go({ tag: t })}>#{t}</button>{/each}
+								{#each tags(n.tags) as t (t)}<button type="button" class="chip" aria-label="Show notes tagged {t}" onclick={() => go({ tag: t })}>#{t}</button>{/each}
 								{#if n.source_capture_id}<a class="chip" href="/inbox/{n.source_capture_id}">Where it came from</a>{/if}
-								<button type="button" class="chip" onclick={() => act(api.remove('notes', n.id))}>Delete</button>
+								<button type="button" class="chip" onclick={() => remove(n)}>Delete</button>
 							</div>
 						</div>
 					{/if}

@@ -45,6 +45,8 @@
 	const when = (d: string | null) => (!d ? '' : d < today ? 'from before' : d === today ? 'today' : new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' }));
 </script>
 
+<svelte:window onkeydown={(e) => open && e.key === 'Escape' && (open = false)} />
+
 {#if open}
 	<div class="fixed inset-0 z-50 flex flex-col bg-page" role="dialog" aria-modal="true" aria-label="Morning check-in">
 		<div class="mx-auto flex w-full max-w-xl flex-1 flex-col px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
@@ -60,7 +62,7 @@
 				<button type="button" class="flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-well" aria-label="Close" onclick={() => (open = false)}><Icon name="x" /></button>
 			</div>
 
-			<div class="flex flex-1 flex-col gap-6 overflow-y-auto py-6">
+			<div class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto py-6">
 				{#if step === 0}
 					<p class="eyebrow">Good morning</p>
 					<h1 class="text-[1.75rem]">What are your three for today?</h1>
@@ -69,8 +71,8 @@
 						<ol class="flex flex-col gap-2">
 							{#each picked as p, i (i)}
 								<li class="flex min-h-12 items-center gap-3 rounded-2xl border border-accent bg-accent-soft px-4">
-									<span class="serif w-5 text-lg text-accent">{i + 1}</span>
-									<span class="flex-1 leading-snug">{p.title}</span>
+									<span class="serif w-5 shrink-0 text-lg text-accent">{i + 1}</span>
+									<span class="min-w-0 flex-1 leading-snug break-words">{p.title}</span>
 									<button type="button" class="-mr-2 flex h-11 w-11 items-center justify-center text-muted" aria-label="Remove {p.title}" onclick={() => (picked = picked.filter((_, j) => j !== i))}><Icon name="x" size={18} /></button>
 								</li>
 							{/each}
@@ -94,9 +96,9 @@
 									{#each candidates.filter((c) => !isPicked(c.id)).slice(0, 8) as c (c.id)}
 										<li>
 											<button type="button" class="row w-full text-left" onclick={() => toggle(c)}>
-												<span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-[1.5px] border-faint"></span>
-												<span class="flex-1 leading-snug">{c.title}</span>
-												{#if c.due_date}<span class="text-xs text-muted">{when(c.due_date)}</span>{/if}
+												<span class="h-[22px] w-[22px] shrink-0 rounded-full border-[1.5px] border-faint"></span>
+												<span class="min-w-0 flex-1 leading-snug break-words">{c.title}</span>
+												{#if c.due_date}<span class="shrink-0 text-xs text-muted">{when(c.due_date)}</span>{/if}
 											</button>
 										</li>
 									{/each}
@@ -121,7 +123,7 @@
 					{#if picked.length}
 						<div class="card flex flex-col gap-2">
 							<p class="eyebrow">Today's three</p>
-							{#each picked as p, i (i)}<p class="leading-snug"><span class="serif mr-2 text-accent">{i + 1}</span>{p.title}</p>{/each}
+							{#each picked as p, i (i)}<p class="flex gap-2 leading-snug"><span class="serif w-4 shrink-0 text-accent">{i + 1}</span><span class="min-w-0 break-words">{p.title}</span></p>{/each}
 							{#if obstacle.trim()}<p class="text-sm text-muted">Watch out for: {obstacle.trim()}</p>{/if}
 						</div>
 					{/if}

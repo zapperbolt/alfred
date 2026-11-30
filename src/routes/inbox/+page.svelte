@@ -34,10 +34,10 @@
 				<li>
 					<a href="/inbox/{c.id}" class="flex flex-col gap-1 py-3.5">
 						<span class="flex items-center justify-between gap-3 text-xs text-muted">
-							<span>{when(c.created_at)} · {c.client_id.startsWith('checkin-') ? 'check-in' : c.source === 'voice' ? 'said' : 'typed'}</span>
-							<span class={['review', 'question', 'failed'].includes(c.status) ? 'font-medium text-accent' : ''}>{c.quick ? 'Note to self' : LABEL[c.status]}</span>
+							<span class="min-w-0 truncate">{when(c.created_at)} · {c.client_id.startsWith('checkin-') ? 'check-in' : c.source === 'voice' ? 'said' : 'typed'}</span>
+							<span class="shrink-0 {['review', 'question', 'failed'].includes(c.status) ? 'font-medium text-accent' : ''}">{c.quick ? 'Note to self' : LABEL[c.status]}</span>
 						</span>
-						<span class="line-clamp-2 leading-snug">{c.raw_input}</span>
+						<span class="line-clamp-2 leading-snug break-words">{c.raw_input}</span>
 					</a>
 				</li>
 			{/each}

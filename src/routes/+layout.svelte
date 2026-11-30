@@ -83,20 +83,26 @@
 
 {#if data.authed}
 	<div class="min-h-dvh md:flex">
-		<nav class="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line px-4 py-8 md:flex" aria-label="Main">
-			<p class="serif mb-6 px-3 text-2xl">Alfred</p>
+		<nav class="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-1 overflow-y-auto overscroll-contain border-r border-line px-4 py-12 md:flex" aria-label="Main">
+			<a href="/" class="serif mb-6 flex h-10 shrink-0 items-center px-3 text-2xl">Alfred</a>
 			{#each SIDE as t (t.href)}
-				<a href={t.href} class="flex h-10 items-center rounded-xl px-3 text-sm {active(t.href) ? 'bg-well font-semibold text-ink' : 'text-muted hover:text-ink'}" aria-current={active(t.href) ? 'page' : undefined}>{t.label}</a>
+				<a
+					href={t.href}
+					class="flex h-10 shrink-0 items-center rounded-xl px-3 text-sm transition-colors {active(t.href) ? 'bg-well font-semibold text-ink' : 'text-muted hover:bg-well/60 hover:text-ink'}"
+					aria-current={active(t.href) ? 'page' : undefined}>{t.label}</a
+				>
 			{/each}
 		</nav>
 		<div class="min-w-0 flex-1">
-			{#if !online}<p class="bg-well px-4 py-2 text-center text-xs text-muted" role="status">Offline. What you say is kept on this device and sends when you're back.</p>{/if}
+			{#if !online}
+				<p class="bg-well px-5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 text-center text-xs text-muted md:pt-2" role="status">Offline. What you say is kept on this device and sends when you're back.</p>
+			{/if}
 			{@render children()}
 		</div>
 	</div>
 	<nav class="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-page/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Main">
 		{#each TABS as t (t.href)}
-			<a href={t.href} class="flex h-14 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium {active(t.href) ? 'text-ink' : 'text-faint'}" aria-current={active(t.href) ? 'page' : undefined}>
+			<a href={t.href} class="flex h-14 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium {active(t.href) ? 'text-ink' : 'text-muted'}" aria-current={active(t.href) ? 'page' : undefined}>
 				<Icon name={t.icon} size={22} />
 				{t.label}
 			</a>

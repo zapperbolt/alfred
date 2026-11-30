@@ -32,7 +32,7 @@
 		try {
 			await api.patch('habits', h.id, body);
 		} catch (e) {
-			error = e instanceof ApiError ? sentence(e.message) : 'That did not save.';
+			error = e instanceof ApiError ? sentence(e.message) : "That didn't save. Try again in a moment.";
 		}
 		await invalidateAll();
 	}
@@ -55,20 +55,29 @@
 		pendingDays = false;
 		void save({ schedule: 'days', days: next });
 	}
-	function saveNumber(field: 'target_value', raw: string) {
-		const n = readNumber(raw);
+	function saveNumber(field: 'target_value', input: HTMLInputElement) {
+		const n = readNumber(input.value);
 		if (n === undefined) {
 			error = 'That needs to be a number.';
+			input.value = h[field] === null ? '' : String(h[field]);
 			return;
 		}
 		void save({ [field]: n });
+	}
+	function saveName(input: HTMLInputElement) {
+		const name = input.value.trim();
+		if (!name) {
+			input.value = h.name;
+			return;
+		}
+		if (name !== h.name) void save({ name });
 	}
 	async function remove() {
 		try {
 			await api.remove('habits', h.id);
 			await goto('/habits');
 		} catch (e) {
-			error = e instanceof ApiError ? sentence(e.message) : 'That did not delete.';
+			error = e instanceof ApiError ? sentence(e.message) : "That didn't delete. Try again in a moment.";
 		}
 	}
 </script>
@@ -79,19 +88,18 @@
 	<PageHeader title={h.name} {subtitle} back={{ href: '/habits', label: 'Habits' }} />
 
 	<Section title="Last 12 weeks" card>
-		<div class="flex gap-2" role="img" aria-label="{data.logDates.length} days done in the last 12 weeks">
-			<div class="grid grid-rows-7 gap-1 text-[0.625rem] leading-none text-muted" aria-hidden="true">
-				{#each ROW_LETTERS as d, i (i)}<span class="flex h-4 items-center">{d}</span>{/each}
-			</div>
-			<div class="grid flex-1 grid-cols-12 gap-1">
-				{#each grid as week, w (w)}
-					<div class="grid grid-rows-7 gap-1">
-						{#each week as c (c.date)}
-							<span class="block aspect-square w-full max-w-4 rounded-[3px] {c.future ? 'bg-transparent' : c.done ? 'bg-accent' : 'bg-well'}" title={c.date}></span>
-						{/each}
-					</div>
+		<!-- One grid for the day letters and the 12 week columns, so every cell is square and the gaps are even both ways. -->
+		<div
+			class="grid max-w-[22rem] grid-flow-col grid-cols-[auto_repeat(12,minmax(0,1fr))] grid-rows-7 gap-1"
+			role="img"
+			aria-label="{data.logDates.length} days done in the last 12 weeks"
+		>
+			{#each ROW_LETTERS as d, i (i)}<span class="flex items-center pr-1 text-[0.625rem] leading-none text-muted" aria-hidden="true">{d}</span>{/each}
+			{#each grid as week, w (w)}
+				{#each week as c (c.date)}
+					<span class="block aspect-square rounded-[3px] {c.future ? 'bg-transparent' : c.done ? 'bg-accent' : 'bg-well'}" title={c.date}></span>
 				{/each}
-			</div>
+			{/each}
 		</div>
 		<p class="text-sm text-muted">
 			{h.consistency !== null ? `Done ${h.consistency}% of the time lately.` : 'A few more days and a share of recent days shows here.'}
@@ -113,7 +121,7 @@
 	{/if}
 
 	<Section title="Settings" card>
-		<label><span class="label">Name</span><input class="field" value={h.name} onchange={(e) => save({ name: e.currentTarget.value })} /></label>
+		<label><span class="label">Name</span><input class="field" value={h.name} onchange={(e) => saveName(e.currentTarget)} /></label>
 		<div>
 			<span class="label">How often</span>
 			<div class="flex flex-col gap-3">
@@ -138,7 +146,7 @@
 						class="flex h-11 w-11 items-center justify-center rounded-full text-muted disabled:opacity-30"
 						aria-label="Fewer"
 						disabled={h.target_per_week <= 1}
-						onclick={() => save({ target_per_week: h.target_per_week - 1 })}>−</button
+						onclick={() => save({ target_per_week: h.target_per_week - 1 })}><Icon name="minus" size={18} /></button
 					>
 					<span class="text-sm" aria-live="polite">{h.target_per_week} {h.target_per_week === 1 ? 'time' : 'times'} a week</span>
 					<button
@@ -165,14 +173,14 @@
 						inputmode="decimal"
 						value={h.target_value ?? ''}
 						placeholder="Optional"
-						onchange={(e) => saveNumber('target_value', e.currentTarget.value)}
+						onchange={(e) => saveNumber('target_value', e.currentTarget)}
 					/></label
 				>
 			</div>
 			{#if h.unit || h.target_value !== null}
 				<button
 					type="button"
-					class="btn-text self-start"
+					class="btn-text -ml-1 self-start"
 					onclick={() => {
 						measuring = false;
 						void save({ unit: null, target_value: null });
@@ -209,7 +217,7 @@
 
 	{#if data.notes.length}
 		<Section title="Notes">
-			<ul class="rows">{#each data.notes as n (n.date)}<li class="row items-start text-sm"><span class="w-24 shrink-0 text-muted">{shortDate(n.date)}</span><span>{n.note}</span></li>{/each}</ul>
+			<ul class="rows">{#each data.notes as n (n.date)}<li class="row items-baseline text-sm"><span class="w-24 shrink-0 text-muted">{shortDate(n.date)}</span><span class="min-w-0 flex-1 break-words">{n.note}</span></li>{/each}</ul>
 		</Section>
 	{/if}
 </main>

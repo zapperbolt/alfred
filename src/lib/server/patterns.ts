@@ -7,18 +7,33 @@ import { parseJson } from './db';
 const MIN_DAYS = 5;
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
+
+type HabitRow = { id: string; name: string; schedule: string; days: string; unit: string | null; target_value: number | null; created_at: string };
+type LogRow = { habit_id: string; date: string; value: number | null };
 
 export async function patterns(db: D1Database, today: string) {
 	const since = addDays(today, -90);
-	const moodRows = (await db.prepare('SELECT date, AVG(mood) AS mood FROM journal WHERE mood IS NOT NULL AND date >= ? GROUP BY date').bind(since).all<{ date: string; mood: number }>()).results;
-	const moodBy = new Map(moodRows.map((r) => [r.date, r.mood]));
-	const habits = (await db.prepare('SELECT id, name, schedule, unit, target_value, created_at FROM habits WHERE active = 1').all<{ id: string; name: string; schedule: string; unit: string | null; target_value: number | null; created_at: string }>()).results;
-	const logs = (await db.prepare('SELECT habit_id, date, value FROM habit_log WHERE date >= ?').bind(since).all<{ habit_id: string; date: string; value: number | null }>()).results;
+	const [moodRes, habitRes, logRes, pageRes] = await Promise.all([
+		db.prepare('SELECT date, AVG(mood) AS mood FROM journal WHERE mood IS NOT NULL AND date >= ? GROUP BY date').bind(since).all<{ date: string; mood: number }>(),
+		db.prepare('SELECT id, name, schedule, days, unit, target_value, created_at FROM habits WHERE active = 1').all<HabitRow>(),
+		db.prepare('SELECT habit_id, date, value FROM habit_log WHERE date >= ?').bind(since).all<LogRow>(),
+		db.prepare('SELECT type, tags FROM journal WHERE quick = 0 AND date >= ?').bind(addDays(today, -30)).all<{ type: string; tags: string }>()
+	]);
+	const moodBy = new Map(moodRes.results.map((r) => [r.date, r.mood]));
+	const habits = habitRes.results;
+	const logsBy = new Map<string, LogRow[]>();
+	for (const l of logRes.results) {
+		const list = logsBy.get(l.habit_id);
+		if (list) list.push(l);
+		else logsBy.set(l.habit_id, [l]);
+	}
+	const doneBy = new Map(habits.map((h) => [h.id, new Set((logsBy.get(h.id) ?? []).map((l) => l.date))]));
 
 	const mood: { habit: string; withMood: number; withoutMood: number; days: number }[] = [];
 	const measured: { habit: string; unit: string; threshold: number; aboveMood: number; belowMood: number; days: number }[] = [];
 	for (const h of habits) {
-		const mine = logs.filter((l) => l.habit_id === h.id);
+		const mine = logsBy.get(h.id) ?? [];
 		const began = h.created_at.slice(0, 10);
 		if (h.unit) {
 			const withValue = mine.filter((l) => l.value !== null && moodBy.has(l.date));
@@ -30,8 +45,10 @@ export async function patterns(db: D1Database, today: string) {
 				measured.push({ habit: h.name, unit: h.unit, threshold, aboveMood: round1(avg(above)), belowMood: round1(avg(below)), days: withValue.length });
 			continue;
 		}
-		const done = new Set(mine.map((l) => l.date));
-		const days = [...moodBy.keys()].filter((d) => d >= began && (h.schedule !== 'days' || true));
+		const done = doneBy.get(h.id)!;
+		// A set-days habit is only compared on its own days: a rest day is not a missed day.
+		const setDays = h.schedule === 'days' ? parseJson<number[]>(h.days, []) : null;
+		const days = [...moodBy.keys()].filter((d) => d >= began && (!setDays || setDays.includes(weekday(d))));
 		const yes = days.filter((d) => done.has(d)).map((d) => moodBy.get(d)!);
 		const no = days.filter((d) => !done.has(d)).map((d) => moodBy.get(d)!);
 		if (yes.length >= MIN_DAYS && no.length >= MIN_DAYS) mood.push({ habit: h.name, withMood: round1(avg(yes)), withoutMood: round1(avg(no)), days: days.length });
@@ -45,12 +62,11 @@ export async function patterns(db: D1Database, today: string) {
 		for (const b of daily) {
 			if (a.id === b.id) continue;
 			const start = [a.created_at, b.created_at, `${since}T`].sort().at(-1)!.slice(0, 10);
-			const aDone = new Set(logs.filter((l) => l.habit_id === a.id).map((l) => l.date));
-			const bDone = new Set(logs.filter((l) => l.habit_id === b.id).map((l) => l.date));
-			const all: string[] = [];
-			for (let d = start; d < today; d = addDays(d, 1)) all.push(d);
-			const onA = all.filter((d) => aDone.has(d));
-			const offA = all.filter((d) => !aDone.has(d));
+			const aDone = doneBy.get(a.id)!;
+			const bDone = doneBy.get(b.id)!;
+			const onA: string[] = [];
+			const offA: string[] = [];
+			for (let d = start; d < today; d = addDays(d, 1)) (aDone.has(d) ? onA : offA).push(d);
 			if (onA.length < MIN_DAYS || offA.length < MIN_DAYS) continue;
 			const withA = Math.round((onA.filter((d) => bDone.has(d)).length / onA.length) * 100);
 			const withoutA = Math.round((offA.filter((d) => bDone.has(d)).length / offA.length) * 100);
@@ -58,9 +74,8 @@ export async function patterns(db: D1Database, today: string) {
 		}
 
 	// What keeps coming up in the last 30 days.
-	const pages = (await db.prepare('SELECT type, tags FROM journal WHERE quick = 0 AND date >= ?').bind(addDays(today, -30)).all<{ type: string; tags: string }>()).results;
 	const counts = new Map<string, { count: number; struggles: number }>();
-	for (const p of pages)
+	for (const p of pageRes.results)
 		for (const t of parseJson<string[]>(p.tags, [])) {
 			if (t === 'checkin' || t.startsWith('one-thing')) continue;
 			const c = counts.get(t) ?? { count: 0, struggles: 0 };

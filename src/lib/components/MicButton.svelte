@@ -20,6 +20,7 @@
 	}}
 	onpointerup={() => clearTimeout(pressTimer)}
 	onpointerleave={() => clearTimeout(pressTimer)}
+	onpointercancel={() => clearTimeout(pressTimer)}
 	onclick={() => {
 		if (!long) sheet.show('record', prompt);
 	}}

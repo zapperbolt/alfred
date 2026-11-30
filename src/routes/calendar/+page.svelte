@@ -46,6 +46,11 @@
 	const pageMeta = (p: Page) => [p.type !== 'reflection' && p.type !== 'intention' ? p.type.charAt(0).toUpperCase() + p.type.slice(1) : '', p.mood ? `Felt ${p.mood}/5` : ''].filter(Boolean).join(' · ');
 
 	function go(params: { month: string; day?: string }) {
+		if (params.month !== data.month) {
+			adding = false;
+			editId = null;
+			error = '';
+		}
 		const u = new URLSearchParams(params.day ? { month: params.month, day: params.day } : { month: params.month });
 		void goto(`?${u}`, { keepFocus: true, noScroll: true, replaceState: !!params.day });
 	}
@@ -53,6 +58,7 @@
 		selected = d;
 		adding = false;
 		editId = null;
+		error = '';
 		go({ month: data.month, day: d });
 	}
 
@@ -88,9 +94,9 @@
 </script>
 
 {#snippet eventRow(e: Occurrence)}
-	<span class="w-14 shrink-0 text-sm text-muted tabular-nums">{e.time ?? 'All day'}</span>
+	<span class="w-14 shrink-0 self-start pt-0.5 text-sm leading-snug text-muted tabular-nums">{e.time ?? 'All day'}</span>
 	<span class="flex min-w-0 flex-1 flex-col">
-		<span class="leading-snug">{e.title}</span>
+		<span class="leading-snug break-words">{e.title}</span>
 		<span class="text-xs text-muted">{eventMeta(e)}</span>
 		{#if e.details}<span class="mt-0.5 line-clamp-2 text-sm text-muted">{e.details}</span>{/if}
 	</span>
@@ -121,7 +127,7 @@
 							{d === data.today && !isSel ? 'ring-[1.5px] ring-accent ring-inset font-semibold text-accent' : ''}"
 						aria-pressed={isSel}
 						aria-current={d === data.today ? 'date' : undefined}
-						aria-label={long(d)}
+						aria-label={[long(d), hasEvents ? 'events' : '', hasTasks ? 'tasks due' : '', hasPages ? 'journal' : ''].filter(Boolean).join(', ')}
 						onclick={() => pick(d)}
 					>
 						<span class="leading-none">{Number(d.slice(8))}</span>
@@ -162,7 +168,7 @@
 			<div class="flex flex-col gap-6">
 				{#if day.events.length}
 					<div>
-						<h3 class="eyebrow">Events</h3>
+						<h3 class="eyebrow mb-1">Events</h3>
 						<ul class="rows">
 							{#each day.events as e (e.id)}
 								<li>
@@ -179,7 +185,7 @@
 											/>
 										</div>
 									{:else if e.virtual}
-										<a href="/people/{e.person_id}" class="row">{@render eventRow(e)}<span class="text-faint" aria-hidden="true">›</span></a>
+										<a href="/people/{e.person_id}" class="row">{@render eventRow(e)}<Icon name="right" size={18} class="shrink-0 text-faint" /></a>
 									{:else}
 										<button type="button" class="row w-full text-left" onclick={() => ((editId = e.id), (adding = false))}>{@render eventRow(e)}</button>
 									{/if}
@@ -191,12 +197,12 @@
 
 				{#if day.tasks.length}
 					<div>
-						<h3 class="eyebrow">Tasks due</h3>
+						<h3 class="eyebrow mb-1">Tasks due</h3>
 						<ul class="rows">
 							{#each day.tasks as t (t.id)}
 								<li class="row">
 									<Check checked={t.status === 'done'} label="{t.status === 'done' ? 'Reopen' : 'Complete'} {t.title}" onclick={() => toggleTask(t)} />
-									<span class="flex-1 leading-snug {t.status === 'done' ? 'text-muted line-through' : ''}">{t.title}</span>
+									<span class="min-w-0 flex-1 leading-snug break-words {t.status === 'done' ? 'text-muted line-through' : ''}">{t.title}</span>
 								</li>
 							{/each}
 						</ul>
@@ -205,16 +211,16 @@
 
 				{#if day.pages.length}
 					<div>
-						<h3 class="eyebrow">Journal</h3>
+						<h3 class="eyebrow mb-1">Journal</h3>
 						<ul class="rows">
 							{#each day.pages as p (p.id)}
 								<li>
 									<a href="/journal/{p.id}" class="row">
-										<span class="flex flex-1 flex-col">
+										<span class="flex min-w-0 flex-1 flex-col">
 											<span class="leading-snug">{pageTitle(p)}</span>
 											{#if pageMeta(p)}<span class="text-xs text-muted">{pageMeta(p)}</span>{/if}
 										</span>
-										<span class="text-faint" aria-hidden="true">›</span>
+										<Icon name="right" size={18} class="shrink-0 text-faint" />
 									</a>
 								</li>
 							{/each}

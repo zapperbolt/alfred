@@ -63,8 +63,13 @@ export async function vapidKeys(db: D1Database): Promise<VapidKeys> {
 	const publicKey = b64url.encode(await crypto.subtle.exportKey('raw', pair.publicKey));
 	const privateJwk = (await crypto.subtle.exportKey('jwk', pair.privateKey)) as JsonWebKey;
 	// Only the first writer wins, so two cold starts can't end up with different keys.
-	await db.prepare('UPDATE settings SET vapid_public = ?, vapid_private = ? WHERE id = 1 AND vapid_public IS NULL').bind(publicKey, JSON.stringify(privateJwk)).run();
-	return vapidKeys(db);
+	await db
+		.prepare('UPDATE settings SET vapid_public = ?, vapid_private = ? WHERE id = 1 AND (vapid_public IS NULL OR vapid_private IS NULL)')
+		.bind(publicKey, JSON.stringify(privateJwk))
+		.run();
+	const kept = await db.prepare('SELECT vapid_public, vapid_private FROM settings WHERE id = 1').first<{ vapid_public: string | null; vapid_private: string | null }>();
+	if (!kept?.vapid_public || !kept.vapid_private) throw new Error('could not keep the VAPID keys');
+	return { publicKey: kept.vapid_public, privateJwk: JSON.parse(kept.vapid_private) };
 }
 
 export async function vapidJwt(keys: VapidKeys, audience: string, exp: number): Promise<string> {
@@ -94,6 +99,8 @@ export async function sendPush(db: D1Database, msg: PushMessage, fetcher: typeof
 					ttl: '43200',
 					urgency: 'normal'
 				},
+				// A push service never redirects; following one would let it point the Worker anywhere.
+				redirect: 'manual',
 				body: await encryptPayload(body, s.p256dh, s.auth)
 			});
 			if (res.status === 404 || res.status === 410) await db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').bind(s.endpoint).run();
@@ -105,16 +112,43 @@ export async function sendPush(db: D1Database, msg: PushMessage, fetcher: typeof
 	return ok;
 }
 
-export async function subscribe(db: D1Database, sub: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }, now: Date = new Date()): Promise<boolean> {
-	const { endpoint, keys } = sub;
-	if (typeof endpoint !== 'string' || typeof keys?.p256dh !== 'string' || typeof keys?.auth !== 'string') return false;
+// The Worker POSTs to whatever endpoint is stored, so only the browsers' own
+// push services are accepted: no internal addresses, no other sites.
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^web\.push\.apple\.com$/, /^[\w-]+\.push\.apple\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^[\w-]+\.notify\.windows\.com$/];
+const MAX_DEVICES = 10;
+
+export function isPushEndpoint(endpoint: string): boolean {
+	if (endpoint.length > 2000) return false;
 	let u: URL;
 	try {
 		u = new URL(endpoint);
 	} catch {
 		return false;
 	}
-	if (u.protocol !== 'https:') return false;
+	return u.protocol === 'https:' && !u.username && !u.password && !u.port && PUSH_HOSTS.some((re) => re.test(u.hostname));
+}
+
+/** Bytes in a base64url value, or -1 when it is not one. */
+function decodedLength(s: string): number {
+	if (!/^[A-Za-z0-9_-]+={0,2}$/.test(s)) return -1;
+	try {
+		return b64url.decode(s.replace(/=+$/, '')).length;
+	} catch {
+		return -1;
+	}
+}
+
+export async function subscribe(db: D1Database, sub: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }, now: Date = new Date()): Promise<boolean> {
+	const { endpoint, keys } = sub ?? {};
+	if (typeof endpoint !== 'string' || typeof keys?.p256dh !== 'string' || typeof keys?.auth !== 'string') return false;
+	if (!isPushEndpoint(endpoint)) return false;
+	// An uncompressed P-256 point (65 bytes) and a 16-byte auth secret (RFC 8291).
+	if (decodedLength(keys.p256dh) !== 65 || decodedLength(keys.auth) !== 16) return false;
+	const [known, count] = await Promise.all([
+		db.prepare('SELECT 1 FROM push_subscriptions WHERE endpoint = ?').bind(endpoint).first(),
+		db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions').first<{ n: number }>()
+	]);
+	if (!known && (count?.n ?? 0) >= MAX_DEVICES) return false;
 	await db
 		.prepare('INSERT INTO push_subscriptions (endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth')
 		.bind(endpoint, keys.p256dh, keys.auth, now.toISOString())

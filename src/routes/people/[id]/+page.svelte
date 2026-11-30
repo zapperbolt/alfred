@@ -44,14 +44,17 @@
 	const overdue = $derived(!!p.contact_every_days && (p.daysSinceContact === null || p.daysSinceContact > p.contact_every_days));
 	const everyOptions = $derived(p.contact_every_days && !EVERY.includes(p.contact_every_days) ? [...EVERY, p.contact_every_days].sort((a, b) => a - b) : EVERY);
 
-	async function save(body: Record<string, unknown>) {
+	async function save(body: Record<string, unknown>): Promise<boolean> {
 		error = '';
+		let ok = true;
 		try {
 			await api.patch('people', p.id, body);
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : 'That did not save.';
+			ok = false;
 		}
 		await invalidateAll();
+		return ok;
 	}
 
 	function toggleNoYear() {
@@ -65,12 +68,14 @@
 	function saveDayMonth() {
 		if (bMonth && bDay) void save({ birthday: `--${bMonth}-${bDay}` });
 	}
+	let adding = $state(false);
 	async function addLine() {
 		const text = line.trim();
-		if (!text) return;
+		if (!text || adding) return;
+		adding = true;
 		const entry = `${short(data.today)}: ${text}`;
-		await save({ notes: p.notes ? `${p.notes}\n${entry}` : entry });
-		line = '';
+		if (await save({ notes: p.notes ? `${p.notes}\n${entry}` : entry })) line = '';
+		adding = false;
 	}
 	async function remove() {
 		if (!confirm(`Delete ${p.name}? What you remember about them goes too.`)) return;
@@ -115,19 +120,19 @@
 				onchange={(e) => save({ birthday: e.currentTarget.value || null })}
 			/>
 		{/if}
-		<div class="flex items-center justify-between gap-3">
+		{#if birthdayLine}<p class="text-sm {p.birthdayIn === 0 ? 'text-accent' : 'text-muted'}">{birthdayLine}</p>{/if}
+		<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
 			<button type="button" class="chip" aria-pressed={noYear} onclick={toggleNoYear}>I don't know the year</button>
-			{#if birthdayLine}<span class="text-sm {p.birthdayIn === 0 ? 'text-accent' : 'text-muted'}">{birthdayLine}</span>{/if}
+			{#if p.birthday}
+				<button type="button" class="btn-text" onclick={() => save({ birthday: null })}>Clear birthday</button>
+			{/if}
 		</div>
-		{#if p.birthday}
-			<button type="button" class="btn-text self-start" onclick={() => save({ birthday: null })}>Clear birthday</button>
-		{/if}
 	</Section>
 
 	<Section title="Keeping in touch">
 		<div class="flex items-center justify-between gap-3">
-			<span class="text-sm {overdue ? 'text-accent' : 'text-muted'}">{contactLine}</span>
-			<button type="button" class="btn-ghost" disabled={p.daysSinceContact === 0} onclick={() => save({ last_contact: data.today })}>Caught up today</button>
+			<span class="min-w-0 text-sm {overdue ? 'text-accent' : 'text-muted'}">{contactLine}</span>
+			<button type="button" class="btn-ghost shrink-0" disabled={p.daysSinceContact === 0} onclick={() => save({ last_contact: data.today })}>Caught up today</button>
 		</div>
 		<label
 			><span class="label">Keep in touch every</span>
@@ -147,13 +152,13 @@
 			}}
 		>
 			<input class="field flex-1" bind:value={line} placeholder="Add a line" aria-label="Add a line" />
-			<button class="btn-ghost w-12 px-0" disabled={!line.trim()} aria-label="Add line"><Icon name="plus" /></button>
+			<button class="btn-ghost w-12 shrink-0 px-0!" disabled={!line.trim() || adding} aria-label="Add line"><Icon name="plus" /></button>
 		</form>
 		<textarea class="field" value={p.notes} placeholder="What they told you, what they like" aria-label="Things to remember" onchange={(e) => save({ notes: e.currentTarget.value })}></textarea>
 	</Section>
 
 	<Section title="Gift ideas">
-		<textarea class="field min-h-24" value={p.gifts} placeholder="Ideas for presents" aria-label="Gift ideas" onchange={(e) => save({ gifts: e.currentTarget.value })}></textarea>
+		<textarea class="field" value={p.gifts} placeholder="Ideas for presents" aria-label="Gift ideas" onchange={(e) => save({ gifts: e.currentTarget.value })}></textarea>
 	</Section>
 
 	<Section title="Events">
@@ -166,7 +171,7 @@
 								<span class="truncate leading-snug">{e.title}</span>
 								<span class="text-xs text-muted">{withYear(e.date)}{e.time ? ` · ${e.time}` : ''}</span>
 							</span>
-							<span class="text-faint" aria-hidden="true">›</span>
+							<Icon name="right" size={18} class="shrink-0 text-faint" />
 						</a>
 					</li>
 				{/each}

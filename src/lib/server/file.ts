@@ -14,22 +14,6 @@ export class HoldLimitError extends Error {
 }
 export const MAX_OPEN_HOLDS = 3;
 
-/** Habit cadence as said → times per week (1–7). */
-export function parsePerWeek(freq: string | null): number {
-	if (!freq) return 7;
-	const f = freq.toLowerCase();
-	if (/daily|every ?day|each day/.test(f)) return 7;
-	if (/weekday/.test(f)) return 5;
-	if (/twice/.test(f)) return 2;
-	const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
-	const w = f.match(/\b(one|two|three|four|five|six|seven)\s*(x|times?|days?)\b/);
-	if (w) return WORDS[w[1]];
-	const n = f.match(/(\d+)\s*(x|times?|days?)/);
-	if (n) return Math.min(7, Math.max(1, Number(n[1])));
-	if (/once|weekly|a week|per week/.test(f)) return 1;
-	return 7;
-}
-
 export async function openHolds(db: D1Database): Promise<number> {
 	const r = await db
 		.prepare("SELECT COUNT(*) AS n FROM tasks WHERE hold = 1 AND status != 'done' AND (follow_up IS NULL OR follow_up IN ('asked', 'still_on'))")
@@ -139,7 +123,8 @@ export async function fileCapture(
 				break;
 			}
 			case 'habit_checkin': {
-				const date = it.entry_date ?? today;
+				// A tick is never for a day that has not happened yet.
+				const date = it.entry_date && it.entry_date <= today ? it.entry_date : today;
 				stmts.push(
 					db
 						.prepare(

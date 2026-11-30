@@ -89,7 +89,7 @@
 			</select>
 		</label>
 	{/if}
-	<label><span class="label">Details (optional)</span><textarea class="field min-h-24" bind:value={details}></textarea></label>
+	<label><span class="label">Details (optional)</span><textarea class="field" bind:value={details}></textarea></label>
 	<div class="grid grid-cols-2 gap-3">
 		<button type="button" class="btn-ghost" onclick={oncancel}>Cancel</button>
 		<button class="btn" disabled={!title.trim() || !date || busy}>{submitLabel}</button>

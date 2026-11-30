@@ -38,7 +38,7 @@
 
 	function when(d: string | null) {
 		if (!d) return '';
-		return new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+		return new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 	}
 
 	async function run(p: Promise<{ capture: Capture }>) {
@@ -69,7 +69,7 @@
 		class="flex flex-col gap-3"
 		onsubmit={(e) => {
 			e.preventDefault();
-			if (answer.trim()) run(api.action(capture.id, 'answer', { answer }));
+			if (answer.trim() && !busy) run(api.action(capture.id, 'answer', { answer }));
 		}}
 	>
 		<p class="eyebrow">Alfred asks</p>
@@ -78,7 +78,7 @@
 			<input class="field flex-1" bind:value={answer} placeholder="Your answer" aria-label="Your answer" />
 			<button class="btn-ghost" disabled={busy || !answer.trim()}>Reply</button>
 		</div>
-		<button type="button" class="btn-text self-start" onclick={() => run(api.action(capture.id, 'keep'))}>Just keep the page</button>
+		<button type="button" class="btn-text -ml-1 self-start" disabled={busy} onclick={() => run(api.action(capture.id, 'keep'))}>Just keep the page</button>
 	</form>
 {:else if capture.status === 'review'}
 	<section class="flex flex-col gap-3" aria-label="Alfred noticed">
@@ -92,11 +92,11 @@
 						aria-pressed={!!chosen[i]}
 						onclick={() => (chosen[i] = !chosen[i])}
 					>
-						<span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-[1.5px] {chosen[i] ? 'border-accent bg-accent text-page' : 'border-faint'}">
+						<span class="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-[1.5px] {chosen[i] ? 'border-accent bg-accent text-page' : 'border-faint'}">
 							{#if chosen[i]}<Icon name="check" size={14} />{/if}
 						</span>
-						<span class="flex flex-1 flex-col">
-							<span class="leading-snug">{it.title}</span>
+						<span class="flex min-w-0 flex-1 flex-col">
+							<span class="leading-snug break-words">{it.title}</span>
 							<span class="text-xs text-muted">{detail(it)}</span>
 						</span>
 					</button>
@@ -109,11 +109,11 @@
 			{/each}
 		</ul>
 		{#if more}<p class="text-xs text-muted">+{more} more in the Inbox</p>{/if}
-		{#if anyChosen}<button type="button" class="btn w-full" disabled={busy} onclick={save}>Save chosen</button>{/if}
+		{#if anyChosen}<button type="button" class="btn w-full" disabled={busy} onclick={() => save()}>Save chosen</button>{/if}
 	</section>
 {:else if capture.status === 'failed'}
-	<p class="text-sm text-muted">
-		{capture.error ?? 'Alfred could not read this one.'} Your words are saved.
+	<p class="flex flex-wrap items-center gap-x-2 text-sm text-muted">
+		<span>{capture.error ?? 'Alfred could not read this one.'} Your words are saved.</span>
 		<button type="button" class="btn-text accent" disabled={busy} onclick={() => run(api.action(capture.id, 'retry'))}>Try again</button>
 	</p>
 {:else if capture.status === 'waiting'}

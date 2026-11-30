@@ -34,12 +34,14 @@ export const actions: Actions = {
 	},
 	alfred: async ({ request, platform }) => {
 		const f = await request.formData();
-		const hour = (k: string) => {
-			const n = Number(f.get(k));
-			return Number.isInteger(n) && n >= -1 && n <= 23 ? n : null;
+		// The hours the page offers, or -1 for off. An evening before 17:00 would ask about a day not yet over.
+		const hour = (k: string, from: number, to: number) => {
+			const raw = f.get(k);
+			const n = typeof raw === 'string' && raw.trim() ? Number(raw) : NaN;
+			return n === -1 || (Number.isInteger(n) && n >= from && n <= to) ? n : null;
 		};
-		const morning = hour('morning_hour');
-		const evening = hour('evening_hour');
+		const morning = hour('morning_hour', 4, 11);
+		const evening = hour('evening_hour', 17, 23);
 		const day = Number(f.get('day_hours'));
 		if (morning === null || evening === null || !(Number.isInteger(day) && day >= 1 && day <= 16)) return fail(400, { error: 'Pick times from the lists.' });
 		await updateSettings(platform!.env.DB, { honest: f.get('honest') === 'on' ? 1 : 0, morning_hour: morning, evening_hour: evening, day_hours: day });

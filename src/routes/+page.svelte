@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api } from '$lib/client/api';
+	import { api, ApiError } from '$lib/client/api';
 	import { checkin } from '$lib/client/checkin.svelte';
 	import { shouldAutoOpen } from '$lib/client/checkin-draft';
 	import { addDays } from '$lib/time';
@@ -47,40 +47,48 @@
 		if (q.get('morning') === '1' && data.morning.status === 'due') morningOpen = true;
 	});
 
-	async function setTask(id: string, body: Record<string, unknown>) {
-		await api.patch('tasks', id, body);
+	// Every write: one at a time per item (no double taps), a kind line if it fails, then fresh data.
+	let busy = $state<Record<string, boolean>>({});
+	let oops = $state('');
+	let oopsTimer: ReturnType<typeof setTimeout> | undefined;
+	async function run(key: string, fn: () => Promise<unknown>): Promise<boolean> {
+		if (busy[key]) return false;
+		busy[key] = true;
+		oops = '';
+		let ok = true;
+		try {
+			await fn();
+		} catch (e) {
+			ok = false;
+			oops = e instanceof ApiError && e.status < 500 ? e.message : "That didn't save. Try again in a moment.";
+			clearTimeout(oopsTimer);
+			oopsTimer = setTimeout(() => (oops = ''), 5000);
+		}
 		await invalidateAll();
+		busy[key] = false;
+		return ok;
 	}
+	const setTask = (id: string, body: Record<string, unknown>) => run(id, () => api.patch('tasks', id, body));
 	async function complete(id: string) {
-		await api.patch('tasks', id, { status: 'done' });
-		undoTask = id;
-		setTimeout(() => (undoTask === id ? (undoTask = null) : null), 5000);
-		await invalidateAll();
+		if (await setTask(id, { status: 'done' })) {
+			undoTask = id;
+			setTimeout(() => (undoTask === id ? (undoTask = null) : null), 5000);
+		}
 	}
 	async function undoComplete() {
-		if (!undoTask) return;
-		await api.patch('tasks', undoTask, { status: 'todo' });
+		const id = undoTask;
+		if (!id) return;
 		undoTask = null;
-		await invalidateAll();
+		await setTask(id, { status: 'todo' });
 	}
-	async function toggleThree(p: { task_id: string; done: boolean }) {
-		await setTask(p.task_id, { status: p.done ? 'todo' : 'done' });
-	}
-	async function drop(id: string) {
-		await api.remove('tasks', id);
-		await invalidateAll();
-	}
-	async function tick(id: string) {
-		await api.toggleHabit(id, data.today);
-		await invalidateAll();
-	}
-	async function followUp(id: string, answer: 'done' | 'still_on' | 'let_go') {
-		await api.post('/api/rituals', { action: 'follow-up', task_id: id, answer });
-		await invalidateAll();
-	}
+	const toggleThree = (p: { task_id: string; done: boolean }) => setTask(p.task_id, { status: p.done ? 'todo' : 'done' });
+	const drop = (id: string) => run(id, () => api.remove('tasks', id));
+	const tick = (id: string) => run(id, () => api.toggleHabit(id, data.today));
+	const followUp = (id: string, answer: 'done' | 'still_on' | 'let_go') => run(id, () => api.post('/api/rituals', { action: 'follow-up', task_id: id, answer }));
+
 	const hm = (min: number) => (min < 60 ? `${min}m` : `${Math.floor(min / 60)}h${min % 60 ? ` ${min % 60}m` : ''}`);
-	const dayLabel = (d: string) =>
-		d === addDays(data.today, 1) ? 'Tomorrow' : new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
+	// "Mon", "Tue": a short day that fits the time column ("Tomorrow" cut to three letters read as a name).
+	const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
 	const reviewLabel = $derived(data.review?.kind === 'month' ? 'Your month in review is ready' : 'Your week in review is ready');
 </script>
 
@@ -91,14 +99,14 @@
 		{#each list as e (e.id + e.date)}
 			<li>
 				<a href={e.virtual && e.person_id ? `/people/${e.person_id}` : `/calendar?day=${e.date}&month=${e.date.slice(0, 7)}`} class="row">
-					<span class="w-14 shrink-0 text-sm text-muted tabular-nums">{showDay ? dayLabel(e.date).slice(0, 3) : (e.time ?? 'All day')}</span>
-					<span class="flex flex-1 flex-col">
-						<span class="leading-snug">{e.title}</span>
+					<span class="w-14 shrink-0 text-sm text-muted tabular-nums">{showDay ? dayLabel(e.date) : (e.time ?? 'All day')}</span>
+					<span class="flex min-w-0 flex-1 flex-col">
+						<span class="leading-snug break-words">{e.title}</span>
 						{#if e.person_name || (showDay && e.time) || e.age}
 							<span class="text-xs text-muted">{[showDay && e.time, e.person_name && e.kind !== 'birthday' ? `with ${e.person_name}` : '', e.age ? `turns ${e.age}` : ''].filter(Boolean).join(' · ')}</span>
 						{/if}
 					</span>
-					{#if ['deadline', 'exam'].includes(e.kind)}<span class="chip px-2.5 py-0.5 text-xs capitalize">{e.kind}</span>{/if}
+					{#if ['deadline', 'exam'].includes(e.kind)}<span class="chip h-6 shrink-0 px-2.5 text-xs capitalize">{e.kind}</span>{/if}
 				</a>
 			</li>
 		{/each}
@@ -118,20 +126,21 @@
 	{#if data.mode === 'morning' && data.morning.status === 'due'}
 		<button type="button" class="card flex w-full items-center gap-4 text-left" onclick={() => (morningOpen = true)}>
 			<span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-page"><Icon name="sun" /></span>
-			<span class="flex flex-1 flex-col"><span class="font-semibold">Morning check-in</span><span class="text-sm text-muted">Pick your three · about a minute</span></span>
-			<Icon name="right" class="text-faint" />
+			<span class="flex min-w-0 flex-1 flex-col"><span class="font-semibold">Morning check-in</span><span class="text-sm text-muted">Pick your three · about a minute</span></span>
+			<Icon name="right" class="shrink-0 text-faint" />
 		</button>
 	{:else if data.mode === 'evening'}
 		{#if data.checkin === 'done'}
 			<a href="/journal" class="card flex items-center gap-4">
 				<span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent"><Icon name="check" /></span>
-				<span class="flex flex-col"><span class="font-semibold">Tonight's check-in is done</span><span class="text-sm text-muted">Read it in your journal</span></span>
+				<span class="flex min-w-0 flex-1 flex-col"><span class="font-semibold">Tonight's check-in is done</span><span class="text-sm text-muted">Read it in your journal</span></span>
+				<Icon name="right" class="shrink-0 text-faint" />
 			</a>
 		{:else}
 			<button type="button" class="card flex w-full items-center gap-4 text-left" onclick={openCheckin}>
 				<span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink text-page"><Icon name="moon" /></span>
-				<span class="flex flex-1 flex-col"><span class="font-semibold">Evening check-in</span><span class="text-sm text-muted">A few questions · about 2 minutes</span></span>
-				<Icon name="right" class="text-faint" />
+				<span class="flex min-w-0 flex-1 flex-col"><span class="font-semibold">Evening check-in</span><span class="text-sm text-muted">A few questions · about 2 minutes</span></span>
+				<Icon name="right" class="shrink-0 text-faint" />
 			</button>
 		{/if}
 	{:else if data.mode === 'day'}
@@ -144,8 +153,8 @@
 				{#each priorities as p, i (p.task_id)}
 					<li class="row">
 						<Check checked={p.done} label="{p.done ? 'Reopen' : 'Complete'} {p.title}" onclick={() => toggleThree(p)} />
-						<span class="serif w-4 text-accent">{i + 1}</span>
-						<span class="flex-1 leading-snug {p.done ? 'text-muted line-through' : ''}">{p.title}</span>
+						<span class="serif w-4 shrink-0 text-accent">{i + 1}</span>
+						<span class="min-w-0 flex-1 leading-snug break-words {p.done ? 'text-muted line-through' : ''}">{p.title}</span>
 					</li>
 				{/each}
 			</ul>
@@ -154,19 +163,19 @@
 	{/if}
 
 	{#if data.overview?.fromLastNight}
-		<a href="/journal/{data.overview.fromLastNight.journal_id}" class="flex flex-col gap-1 rounded-2xl bg-well px-4 py-3">
+		<a href="/journal/{data.overview.fromLastNight.journal_id}" class="flex flex-col gap-1 rounded-card bg-well px-4 py-3">
 			<span class="text-xs font-semibold text-muted">Last night you said you'd do differently</span>
-			<span class="serif leading-snug">“{data.overview.fromLastNight.text}”</span>
+			<span class="serif leading-snug break-words">“{data.overview.fromLastNight.text}”</span>
 		</a>
 	{/if}
 
 	{#if data.nudges.length}
 		<section class="flex flex-col gap-2" aria-label="Alfred is keeping an eye on">
 			{#each data.nudges as n (n.key)}
-				<a href={n.href} class="flex items-start gap-3 rounded-2xl border border-line bg-card px-4 py-3">
-					<span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent"></span>
-					<span class="flex-1 text-[0.9375rem] leading-snug">{n.text}</span>
-					<Icon name="right" size={18} class="mt-0.5 text-faint" />
+				<a href={n.href} class="card flex items-start gap-3 px-4 py-3">
+					<span class="mt-[0.4375rem] h-2 w-2 shrink-0 rounded-full bg-accent"></span>
+					<span class="min-w-0 flex-1 text-[0.9375rem] leading-snug">{n.text}</span>
+					<Icon name="right" size={18} class="mt-px shrink-0 text-faint" />
 				</a>
 			{/each}
 		</section>
@@ -175,11 +184,11 @@
 	{#each data.followUps as t (t.id)}
 		<Section card>
 			<p class="text-sm text-muted">You asked to be held to this</p>
-			<p class="serif text-xl leading-snug">“{t.title}”</p>
+			<p class="serif -mt-1 text-xl leading-snug break-words">“{t.title}”</p>
 			<div class="grid grid-cols-3 gap-2">
-				<button type="button" class="btn-ghost px-2" onclick={() => followUp(t.id, 'done')}>Done</button>
-				<button type="button" class="btn-ghost px-2" onclick={() => followUp(t.id, 'still_on')}>Still on</button>
-				<button type="button" class="btn-ghost px-2" onclick={() => followUp(t.id, 'let_go')}>Let go</button>
+				<button type="button" class="btn-ghost px-2" disabled={busy[t.id]} onclick={() => followUp(t.id, 'done')}>Done</button>
+				<button type="button" class="btn-ghost px-2" disabled={busy[t.id]} onclick={() => followUp(t.id, 'still_on')}>Still on</button>
+				<button type="button" class="btn-ghost px-2" disabled={busy[t.id]} onclick={() => followUp(t.id, 'let_go')}>Let go</button>
 			</div>
 		</Section>
 	{/each}
@@ -187,15 +196,15 @@
 	{#if data.weekInWords}<WeekInWords week={data.weekInWords} />{/if}
 
 	{#if data.noticedCount}
-		<a href="/inbox?waiting=1" class="card flex items-center justify-between py-4">
+		<a href="/inbox?waiting=1" class="card flex items-center justify-between gap-4 py-4">
 			<span>Alfred noticed {data.noticedCount} {data.noticedCount === 1 ? 'thing' : 'things'}</span>
-			<Icon name="right" class="text-faint" />
+			<Icon name="right" class="shrink-0 text-faint" />
 		</a>
 	{/if}
 	{#if data.review}
-		<a href="/reviews" class="card flex items-center justify-between py-4">
+		<a href="/reviews" class="card flex items-center justify-between gap-4 py-4">
 			<span>{reviewLabel}</span>
-			<Icon name="right" class="text-faint" />
+			<Icon name="right" class="shrink-0 text-faint" />
 		</a>
 	{/if}
 
@@ -209,14 +218,14 @@
 				{#each data.overdue as t (t.id)}
 					<li class="flex flex-col gap-2 py-3">
 						<span class="flex items-baseline justify-between gap-3">
-							<span class="leading-snug">{t.title}</span>
+							<span class="min-w-0 leading-snug break-words">{t.title}</span>
 							<span class="shrink-0 text-xs text-muted">{shortDate(t.due_date ?? data.today)}</span>
 						</span>
-						<span class="grid grid-cols-4 gap-2">
-							<button type="button" class="chip justify-center px-2" onclick={() => setTask(t.id, { due_date: data.today })}>Today</button>
-							<button type="button" class="chip justify-center px-2" onclick={() => setTask(t.id, { due_date: addDays(data.today, 1) })}>Tomorrow</button>
-							<button type="button" class="chip justify-center px-2" onclick={() => setTask(t.id, { due_date: null })}>Someday</button>
-							<button type="button" class="chip justify-center px-2" onclick={() => drop(t.id)}>Drop</button>
+						<span class="grid grid-cols-4 gap-2" role="group" aria-label="Move {t.title}">
+							<button type="button" class="chip justify-center px-1" disabled={busy[t.id]} onclick={() => setTask(t.id, { due_date: data.today })}>Today</button>
+							<button type="button" class="chip justify-center px-1" disabled={busy[t.id]} onclick={() => setTask(t.id, { due_date: addDays(data.today, 1) })}>Tomorrow</button>
+							<button type="button" class="chip justify-center px-1" disabled={busy[t.id]} onclick={() => setTask(t.id, { due_date: null })}>Someday</button>
+							<button type="button" class="chip justify-center px-1" disabled={busy[t.id]} onclick={() => drop(t.id)}>Drop</button>
 						</span>
 					</li>
 				{/each}
@@ -230,12 +239,11 @@
 				{#each data.openToday as t (t.id)}
 					<li class="row">
 						<Check label="Complete {t.title}" onclick={() => complete(t.id)} />
-						<a href="/tasks?open={t.id}" class="flex-1 leading-snug">{t.title}</a>
-						{#if t.estimate_min}<span class="text-xs text-muted tabular-nums">{hm(t.estimate_min)}</span>{/if}
+						<a href="/tasks?open={t.id}" class="flex min-h-11 min-w-0 flex-1 items-center leading-snug break-words">{t.title}</a>
+						{#if t.estimate_min}<span class="shrink-0 text-xs text-muted tabular-nums">{hm(t.estimate_min)}</span>{/if}
 					</li>
 				{/each}
 			</ul>
-			{#if undoTask}<p class="text-sm text-muted" role="status">Done. <button type="button" class="btn-text accent" onclick={undoComplete}>Undo</button></p>{/if}
 			{#if data.plannedMin}
 				<p class="text-sm {data.plannedMin > data.dayHours * 60 ? 'text-accent' : 'text-muted'}">
 					{#if data.plannedMin > data.dayHours * 60}
@@ -252,17 +260,17 @@
 		<Section title="Habits today">
 			<ul class="flex flex-wrap gap-2">
 				{#each data.habitsToday as h (h.id)}
-					<li>
+					<li class="max-w-full">
 						{#if h.unit}
-							<a href="/habits" class="chip" aria-label="{h.name}: log a number">
-								{h.name}
-								<span class="text-muted">{h.valueToday ?? '–'}{h.target_value ? `/${h.target_value}` : ''} {h.unit}</span>
+							<a href="/habits" class="chip max-w-full" aria-label="{h.name}: log a number">
+								<span class="truncate">{h.name}</span>
+								<span class="shrink-0 text-muted tabular-nums">{h.valueToday ?? '–'}{h.target_value ? `/${h.target_value}` : ''} {h.unit}</span>
 							</a>
 						{:else}
-							<button type="button" class="chip" aria-pressed={h.doneToday} onclick={() => tick(h.id)}>
-								{#if h.doneToday}<Icon name="check" size={16} class="text-accent" />{/if}
-								{h.name}
-								{#if h.schedule === 'weekly'}<span class="text-muted">{h.week.done}/{h.week.target}</span>{/if}
+							<button type="button" class="chip max-w-full" aria-pressed={h.doneToday} disabled={busy[h.id]} onclick={() => tick(h.id)}>
+								{#if h.doneToday}<Icon name="check" size={16} class="shrink-0 text-accent" />{/if}
+								<span class="truncate">{h.name}</span>
+								{#if h.schedule === 'weekly'}<span class="shrink-0 text-muted tabular-nums">{h.week.done}/{h.week.target}</span>{/if}
 							</button>
 						{/if}
 					</li>
@@ -279,17 +287,19 @@
 		<Section title="Important">
 			<ul class="rows">
 				{#each data.important as n (n.id)}
-					<li><a href="/notes?open={n.id}" class="row"><Icon name="star" size={18} class="text-accent" /><span class="flex-1">{n.title}</span></a></li>
+					<li><a href="/notes?open={n.id}" class="row"><Icon name="star" size={18} class="shrink-0 text-accent" /><span class="min-w-0 flex-1 truncate">{n.title}</span></a></li>
 				{/each}
 			</ul>
 		</Section>
 	{/if}
 
-	{#if data.reflection && (data.reflection.learnings || data.reflection.briefing)}
+	{#if data.reflection?.learnings}
 		<details class="card group">
-			<summary class="flex cursor-pointer list-none items-center justify-between"><span class="font-semibold">From yesterday</span><Icon name="right" class="text-faint transition-transform group-open:rotate-90" /></summary>
-			<div class="mt-3 flex flex-col gap-3 text-[0.9375rem] leading-relaxed [&_li]:mt-1 [&_ul]:list-disc [&_ul]:pl-5">
-				{#if data.reflection.learnings}{@html renderMarkdownSafe(data.reflection.learnings)}{/if}
+			<summary class="-my-2 flex min-h-11 cursor-pointer list-none items-center justify-between [&::-webkit-details-marker]:hidden">
+				<span class="font-semibold">From yesterday</span><Icon name="right" class="text-faint transition-transform group-open:rotate-90" />
+			</summary>
+			<div class="mt-3 flex flex-col gap-3 text-[0.9375rem] leading-relaxed break-words [&_li]:mt-1 [&_ul]:list-disc [&_ul]:pl-5">
+				{@html renderMarkdownSafe(data.reflection.learnings)}
 			</div>
 		</details>
 	{/if}
@@ -298,10 +308,16 @@
 		{#each group.entries.slice(0, 1) as e (e.id)}
 			<a href="/journal/{e.id}" class="flex flex-col gap-1">
 				<span class="eyebrow">{group.label}</span>
-				<span class="serif line-clamp-3 text-lg leading-snug">“{e.body}”</span>
+				<span class="serif line-clamp-3 text-lg leading-snug break-words">“{e.body}”</span>
 			</a>
 		{/each}
 	{/each}
 </main>
+
+{#if oops}
+	<p class="toast" role="alert">{oops}<button type="button" onclick={() => (oops = '')}>OK</button></p>
+{:else if undoTask}
+	<p class="toast" role="status">Done<button type="button" onclick={undoComplete}>Undo</button></p>
+{/if}
 
 <MorningFlow bind:open={morningOpen} {candidates} today={data.today} />

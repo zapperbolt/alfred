@@ -3,6 +3,7 @@ import { processCapture } from '$lib/server/captures';
 import { checkinDate, checkinStatus, saveCheckin } from '$lib/server/checkin';
 import { getSettings } from '$lib/server/db';
 import { intentionFor } from '$lib/server/rituals';
+import { isIsoDate } from '$lib/time';
 import type { RequestHandler } from './$types';
 
 /** Whether tonight's check-in is due, and whether there is a morning "one thing" to ask about. */
@@ -18,7 +19,7 @@ export const GET: RequestHandler = async ({ platform }) => {
 export const POST: RequestHandler = async ({ platform, request }) => {
 	const env = platform!.env;
 	const b = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-	if (!b || typeof b.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(b.date)) return json({ error: 'Bad check-in.' }, { status: 400 });
+	if (!b || !isIsoDate(b.date)) return json({ error: 'Bad check-in.' }, { status: 400 });
 	const answers: Record<string, string> = {};
 	if (b.answers && typeof b.answers === 'object') for (const [k, v] of Object.entries(b.answers)) if (typeof v === 'string') answers[k] = v.slice(0, 8000);
 	const oneThing = ['yes', 'partly', 'not_today'].includes(String(b.oneThing)) ? (b.oneThing as 'yes') : undefined;

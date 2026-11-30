@@ -34,20 +34,27 @@
 	const setDays = $derived(active.filter((h) => h.schedule === 'days'));
 	const weekly = $derived(active.filter((h) => h.schedule === 'weekly'));
 
+	let busy = $state<Record<string, boolean>>({});
 	async function act(p: Promise<unknown>) {
 		error = '';
 		try {
 			await p;
 		} catch (e) {
-			error = e instanceof ApiError ? sentence(e.message) : 'That did not save.';
+			error = e instanceof ApiError ? sentence(e.message) : "That didn't save. Try again in a moment.";
 		}
 		await invalidateAll();
 	}
-	const tick = (h: Habit, min = false) => act(api.toggleHabit(h.id, data.today, min));
-	function logValue(h: Habit, raw: string) {
-		const value = readNumber(raw);
+	async function tick(h: Habit, min = false) {
+		if (busy[h.id]) return;
+		busy[h.id] = true;
+		await act(api.toggleHabit(h.id, data.today, min));
+		busy[h.id] = false;
+	}
+	function logValue(h: Habit, input: HTMLInputElement) {
+		const value = readNumber(input.value);
 		if (value === undefined) {
 			error = 'That needs to be a number.';
+			input.value = h.valueToday === null || h.valueToday === undefined ? '' : String(h.valueToday);
 			return;
 		}
 		if (value === h.valueToday) return;
@@ -68,7 +75,17 @@
 		target = '';
 		minimum = '';
 	}
+	let saving = $state(false);
 	async function add() {
+		if (saving) return;
+		saving = true;
+		try {
+			await addHabit();
+		} finally {
+			saving = false;
+		}
+	}
+	async function addHabit() {
 		error = '';
 		if (!name.trim()) return;
 		if (schedule === 'days' && !days.length) {
@@ -92,7 +109,7 @@
 				minimum: minimum.trim() || null
 			});
 		} catch (e) {
-			error = e instanceof ApiError ? sentence(e.message) : 'That did not save.';
+			error = e instanceof ApiError ? sentence(e.message) : "That didn't save. Try again in a moment.";
 			return;
 		}
 		reset();
@@ -115,23 +132,23 @@
 
 {#snippet row(h: Habit, meta: string)}
 	{@const off = h.schedule === 'days' && !h.dueToday && !h.doneToday}
-	<li class="py-1">
+	<li>
 		<div class="row {off ? 'opacity-55' : ''}">
 			{#if h.unit}
 				<label class="flex h-11 shrink-0 items-center gap-1 rounded-xl border border-line bg-card pr-2.5 pl-1 focus-within:outline-2 focus-within:outline-accent">
 					<input
 						type="text"
 						inputmode="decimal"
-						class="h-full w-12 bg-transparent text-center tabular-nums outline-none"
+						class="h-full w-12 bg-transparent text-center text-base tabular-nums outline-none"
 						value={h.valueToday ?? ''}
 						placeholder="–"
 						aria-label="{h.name} today, in {h.unit}"
-						onchange={(e) => logValue(h, e.currentTarget.value)}
+						onchange={(e) => logValue(h, e.currentTarget)}
 					/>
-					<span class="text-xs whitespace-nowrap text-muted">{h.unit}{h.target_value !== null ? ` / ${fmt(h.target_value)}` : ''}</span>
+					<span class="max-w-24 truncate text-xs whitespace-nowrap text-muted">{h.unit}{h.target_value !== null ? ` / ${fmt(h.target_value)}` : ''}</span>
 				</label>
 			{:else}
-				<Check checked={h.doneToday} label="{h.doneToday ? 'Undo' : 'Done today:'} {h.name}" onclick={() => tick(h)} />
+				<Check checked={h.doneToday} label="Done today: {h.name}" onclick={() => tick(h)} />
 			{/if}
 			<a href="/habits/{h.id}" class="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
 				<span class="truncate leading-snug">{h.name}</span>
@@ -145,8 +162,8 @@
 			{@render strip(h)}
 		</div>
 		{#if h.minimum && !h.doneToday && !off}
-			<div class="-mt-1 pb-2 {h.unit ? 'pl-0' : 'pl-9'}">
-				<button type="button" class="chip" onclick={() => tick(h, true)}>Did the small version: {h.minimum}</button>
+			<div class="-mt-1 pb-3 {h.unit ? '' : 'pl-9'}">
+				<button type="button" class="chip max-w-full" disabled={busy[h.id]} onclick={() => tick(h, true)}><span class="truncate">Did the small version: {h.minimum}</span></button>
 			</div>
 		{/if}
 	</li>
@@ -158,7 +175,7 @@
 	<div class="flex flex-col gap-3">
 		<PageHeader title="Habits" subtitle="A missed day is just a day." />
 		{#if !adding}
-			<button type="button" class="btn-text accent self-end" onclick={() => (adding = true)}><Icon name="plus" size={18} />Add habit</button>
+			<button type="button" class="btn-text accent -mr-1 gap-1 self-end" onclick={() => (adding = true)}><Icon name="plus" size={18} />Add habit</button>
 		{/if}
 	</div>
 
@@ -184,7 +201,7 @@
 				</div>
 			{:else if schedule === 'weekly'}
 				<div class="flex items-center justify-between rounded-full bg-well p-1">
-					<button type="button" class="flex h-11 w-11 items-center justify-center rounded-full text-muted disabled:opacity-30" aria-label="Fewer" disabled={perWeek <= 1} onclick={() => perWeek--}>−</button>
+					<button type="button" class="flex h-11 w-11 items-center justify-center rounded-full text-muted disabled:opacity-30" aria-label="Fewer" disabled={perWeek <= 1} onclick={() => perWeek--}><Icon name="minus" size={18} /></button>
 					<span class="text-sm" aria-live="polite">{perWeek} {perWeek === 1 ? 'time' : 'times'} a week</span>
 					<button type="button" class="flex h-11 w-11 items-center justify-center rounded-full text-muted disabled:opacity-30" aria-label="More" disabled={perWeek >= 6} onclick={() => perWeek++}><Icon name="plus" size={18} /></button>
 				</div>
@@ -213,7 +230,7 @@
 						error = '';
 					}}>Cancel</button
 				>
-				<button class="btn" disabled={!name.trim()}>Add habit</button>
+				<button class="btn" disabled={!name.trim() || saving}>Add habit</button>
 			</div>
 		</form>
 	{:else if error}
@@ -257,7 +274,7 @@
 
 	{#if resting.length}
 		<Section title="Paused">
-			<ul class="rows">{#each resting as h (h.id)}<li><a href="/habits/{h.id}" class="row text-muted">{h.name}</a></li>{/each}</ul>
+			<ul class="rows">{#each resting as h (h.id)}<li><a href="/habits/{h.id}" class="row text-muted"><span class="min-w-0 flex-1 truncate">{h.name}</span><Icon name="right" size={18} class="shrink-0 text-faint" /></a></li>{/each}</ul>
 		</Section>
 	{/if}
 </main>

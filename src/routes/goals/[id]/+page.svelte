@@ -27,7 +27,7 @@
 		try {
 			await p;
 		} catch (e) {
-			error = e instanceof ApiError ? sentence(e.message) : 'That did not save.';
+			error = e instanceof ApiError ? sentence(e.message) : "That didn't save. Try again in a moment.";
 			await invalidateAll();
 			return false;
 		}
@@ -35,18 +35,32 @@
 		return true;
 	}
 	const save = (body: Record<string, unknown>) => act(api.patch('goals', g.id, body));
-	function saveNumber(field: 'start_value' | 'target_value', raw: string) {
-		const n = readNumber(raw);
+	function saveNumber(field: 'start_value' | 'target_value', input: HTMLInputElement) {
+		const n = readNumber(input.value);
+		const restore = () => (input.value = g[field] === null ? '' : String(g[field]));
 		if (n === undefined) {
 			error = 'That needs to be a number.';
+			restore();
 			return;
 		}
 		if (field === 'target_value' && n === null && g.measured) {
 			error = 'A measured goal needs a target. To stop measuring, use “Stop measuring”.';
+			restore();
 			return;
 		}
 		void save({ [field]: n });
 	}
+	function saveTitle(input: HTMLInputElement) {
+		const title = input.value.trim();
+		if (!title) {
+			input.value = g.title;
+			return;
+		}
+		if (title !== g.title) void save({ title });
+	}
+	// The task list opens on the tab that actually holds the task.
+	const taskTab = (t: { status: string; due_date: string | null }) =>
+		t.status === 'done' ? 'done' : t.status === 'doing' || (t.due_date && t.due_date <= data.today) ? 'today' : t.due_date ? 'upcoming' : 'anytime';
 
 	// Milestones
 	const toggle = (i: number) => save({ milestones: g.milestones.map((m, j) => (j === i ? { ...m, done: !m.done } : m)) });
@@ -89,7 +103,7 @@
 			await api.remove('goals', g.id);
 			await goto('/goals');
 		} catch (e) {
-			error = e instanceof ApiError ? sentence(e.message) : 'That did not delete.';
+			error = e instanceof ApiError ? sentence(e.message) : "That didn't delete. Try again in a moment.";
 		}
 	}
 
@@ -202,7 +216,7 @@
 							</span>
 							<button
 								type="button"
-								class="flex h-11 w-11 items-center justify-center rounded-full text-faint hover:bg-well hover:text-ink"
+								class="-mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-faint hover:bg-well hover:text-ink"
 								aria-label="Remove reading from {shortDate(l.date)}"
 								onclick={() => removeReading(l.id)}><Icon name="x" size={18} /></button
 							>
@@ -220,10 +234,10 @@
 				{#each g.milestones as m, i (i)}
 					<li class="row">
 						<Check square checked={m.done} label="Milestone: {m.text}" onclick={() => toggle(i)} />
-						<span class="flex-1 leading-snug {m.done ? 'text-muted line-through' : ''}">{m.text}</span>
+						<span class="min-w-0 flex-1 leading-snug break-words {m.done ? 'text-muted line-through' : ''}">{m.text}</span>
 						<button
 							type="button"
-							class="flex h-11 w-11 items-center justify-center rounded-full text-faint hover:bg-well hover:text-ink"
+							class="-mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-faint hover:bg-well hover:text-ink"
 							aria-label="Remove milestone {m.text}"
 							onclick={() => removeStep(i)}><Icon name="x" size={18} /></button
 						>
@@ -249,10 +263,13 @@
 				{#each g.habits as h (h.id)}
 					<li class="row">
 						{#if h.active}
-							<Check checked={h.doneToday} label="{h.doneToday ? 'Undo' : 'Done today:'} {h.name}" onclick={() => act(api.toggleHabit(h.id, data.today))} />
+							<Check checked={h.doneToday} label="Done today: {h.name}" onclick={() => act(api.toggleHabit(h.id, data.today))} />
+						{:else}
+							<!-- Keeps paused names in line with the ones that have a checkbox. -->
+							<span class="w-6 shrink-0" aria-hidden="true"></span>
 						{/if}
-						<a href="/habits/{h.id}" class="flex min-h-11 flex-1 flex-col justify-center {h.active ? '' : 'text-muted'}">
-							<span class="leading-snug">{h.name}</span>
+						<a href="/habits/{h.id}" class="flex min-h-11 min-w-0 flex-1 flex-col justify-center {h.active ? '' : 'text-muted'}">
+							<span class="truncate leading-snug">{h.name}</span>
 							{#if !h.active}<span class="text-xs">Paused</span>{:else if h.consistency !== null}<span class="text-xs text-muted">{h.consistency}% lately</span>{/if}
 						</a>
 					</li>
@@ -265,14 +282,18 @@
 		<Section title="Tasks">
 			<ul class="rows">
 				{#each g.tasks as t (t.id)}
-					<li><a href="/tasks?open={t.id}&f={t.status === 'done' ? 'done' : 'today'}" class="row {t.status === 'done' ? 'text-muted line-through' : ''}">{t.title}</a></li>
+					<li>
+						<a href="/tasks?open={t.id}&f={taskTab(t)}" class="row {t.status === 'done' ? 'text-muted line-through' : ''}"
+							><span class="min-w-0 flex-1 truncate">{t.title}</span>{#if t.due_date && t.status !== 'done'}<span class="shrink-0 text-xs text-muted">{shortDate(t.due_date)}</span>{/if}</a
+						>
+					</li>
 				{/each}
 			</ul>
 		</Section>
 	{/if}
 
 	<Section title="About this goal" card>
-		<label><span class="label">Goal</span><input class="field" value={g.title} onchange={(e) => save({ title: e.currentTarget.value })} /></label>
+		<label><span class="label">Goal</span><input class="field" value={g.title} onchange={(e) => saveTitle(e.currentTarget)} /></label>
 		<label
 			><span class="label">Why it matters</span><textarea class="field min-h-20" value={g.why} placeholder="A line for the days it feels far off" onchange={(e) => save({ why: e.currentTarget.value })}
 			></textarea></label
@@ -290,17 +311,17 @@
 						inputmode="decimal"
 						value={g.start_value ?? ''}
 						placeholder="Optional"
-						onchange={(e) => saveNumber('start_value', e.currentTarget.value)}
+						onchange={(e) => saveNumber('start_value', e.currentTarget)}
 					/></label
 				>
 				<label
-					><span class="label">Target</span><input class="field" inputmode="decimal" value={g.target_value ?? ''} onchange={(e) => saveNumber('target_value', e.currentTarget.value)} /></label
+					><span class="label">Target</span><input class="field" inputmode="decimal" value={g.target_value ?? ''} onchange={(e) => saveNumber('target_value', e.currentTarget)} /></label
 				>
 			</div>
 			{#if g.measured}
 				<button
 					type="button"
-					class="btn-text self-start"
+					class="btn-text -ml-1 self-start"
 					onclick={() => {
 						measuring = false;
 						void save({ target_value: null });
@@ -333,9 +354,6 @@
 	</Section>
 
 	{#if error}
-		<p class="fixed inset-x-0 bottom-[calc(9rem+env(safe-area-inset-bottom))] z-30 mx-auto flex w-fit max-w-[calc(100%-2.5rem)] items-center gap-3 rounded-full bg-ink py-1 pr-2 pl-5 text-sm text-page shadow-lg md:bottom-24" role="alert">
-			{error}
-			<button type="button" class="h-9 rounded-full px-3 font-semibold" onclick={() => (error = '')}>OK</button>
-		</p>
+		<p class="toast" role="alert">{error}<button type="button" onclick={() => (error = '')}>OK</button></p>
 	{/if}
 </main>

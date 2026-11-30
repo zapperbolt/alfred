@@ -16,8 +16,17 @@ export async function gatherSources(db: D1Database, question: string): Promise<S
 		seen.add(`${s.kind}:${s.ref_id}`);
 		out.push({ ...s, body: s.body.slice(0, 600) });
 	};
+	// Full bodies for every hit in one query (search rows are keyed by rowid).
+	const bodies = new Map<string, { title: string; body: string }>();
+	if (hits.length) {
+		const rows = await db
+			.prepare(`SELECT kind, ref_id, title, body FROM search WHERE rowid IN (${hits.map(() => '?').join(', ')})`)
+			.bind(...hits.map((h) => h.rowid))
+			.all<{ kind: string; ref_id: string; title: string; body: string }>();
+		for (const r of rows.results) bodies.set(`${r.kind}:${r.ref_id}`, r);
+	}
 	for (const h of hits) {
-		const row = await db.prepare('SELECT title, body FROM search WHERE kind = ? AND ref_id = ?').bind(h.kind, h.ref_id).first<{ title: string; body: string }>();
+		const row = bodies.get(`${h.kind}:${h.ref_id}`);
 		add({ kind: h.kind, ref_id: h.ref_id, title: row?.title ?? h.title, body: row?.body ?? h.snippet, date: h.date });
 	}
 	if (out.length < 5) {

@@ -1,38 +1,56 @@
 <script lang="ts">
 	// After time away (senate D17): no backlog, no list of misses. One past page and a fresh start.
 	import { invalidateAll } from '$app/navigation';
-	import { api } from '$lib/client/api';
+	import { api, ApiError } from '$lib/client/api';
 
 	let { lastPage, overdueCount }: { lastPage: { id: string; date: string; body: string } | null; overdueCount: number } = $props();
 	let undo = $state<unknown[] | null>(null);
 	let busy = $state(false);
+	let note = $state('');
 
-	async function fresh() {
+	async function run(fn: () => Promise<void>) {
+		if (busy) return;
 		busy = true;
-		undo = (await api.post<{ undo: unknown[] }>('/api/rituals', { action: 'start-fresh' })).undo;
-		busy = false;
-		void invalidateAll();
+		note = '';
+		try {
+			await fn();
+			void invalidateAll();
+		} catch (e) {
+			note = e instanceof ApiError ? e.message : "Couldn't do that just now. Try again in a moment.";
+		} finally {
+			busy = false;
+		}
 	}
-	async function undoFresh() {
-		await api.post('/api/rituals', { action: 'undo-fresh', undo });
-		undo = null;
-		void invalidateAll();
-	}
+	const fresh = () =>
+		run(async () => {
+			undo = (await api.post<{ undo: unknown[] }>('/api/rituals', { action: 'start-fresh' })).undo;
+		});
+	const undoFresh = () =>
+		run(async () => {
+			await api.post('/api/rituals', { action: 'undo-fresh', undo });
+			undo = null;
+		});
 </script>
 
 <section class="card flex flex-col gap-4">
-	<h2 class="serif text-2xl">Welcome back.</h2>
-	<p class="text-muted">There's nothing to catch up on. Start wherever you are.</p>
+	<h2 class="text-xl">Welcome back.</h2>
+	<p class="-mt-2 text-muted">There's nothing to catch up on. Start wherever you are.</p>
 	{#if lastPage}
-		<a href="/journal/{lastPage.id}" class="block">
-			<p class="text-xs text-muted">Last time, you wrote</p>
-			<p class="serif mt-1 line-clamp-3 text-lg leading-snug">“{lastPage.body}”</p>
+		<a href="/journal/{lastPage.id}" class="flex flex-col gap-1">
+			<span class="text-xs text-muted">Last time, you wrote</span>
+			<span class="serif line-clamp-3 text-lg leading-snug">“{lastPage.body}”</span>
 		</a>
 	{/if}
 	{#if undo}
-		<p class="text-sm text-muted">Fresh start. Old dates are cleared. <button type="button" class="btn-text accent" onclick={undoFresh}>Undo</button></p>
+		<p class="flex flex-wrap items-center gap-x-2 text-sm text-muted">
+			Fresh start. Old dates are cleared.
+			<button type="button" class="btn-text accent" disabled={busy} onclick={undoFresh}>Undo</button>
+		</p>
 	{:else if overdueCount}
-		<button type="button" class="btn-ghost self-start" disabled={busy} onclick={fresh}>Start fresh</button>
-		<p class="text-xs text-muted">Clears the dates on {overdueCount} old {overdueCount === 1 ? 'task' : 'tasks'}. They stay in your list.</p>
+		<div class="flex flex-col gap-2">
+			<button type="button" class="btn-ghost self-start" disabled={busy} onclick={fresh}>Start fresh</button>
+			<p class="text-xs text-muted">Clears the dates on {overdueCount} old {overdueCount === 1 ? 'task' : 'tasks'}. They stay in your list.</p>
+		</div>
 	{/if}
+	{#if note}<p class="text-sm text-accent" role="alert">{note}</p>{/if}
 </section>

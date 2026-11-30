@@ -26,7 +26,7 @@
 		<input
 			bind:this={picker}
 			type="date"
-			class="absolute inset-0 cursor-pointer opacity-0"
+			class="absolute inset-0 cursor-pointer text-base opacity-0"
 			value={custom ? value : ''}
 			aria-label="Pick a date"
 			onchange={(e) => {

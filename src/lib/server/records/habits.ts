@@ -5,7 +5,7 @@ import { backOnIt, consistency, dueOn, parseSchedule, type Schedule } from '$lib
 import { addDays, isIsoDate, weekStart } from '$lib/time';
 import { newId, nowIso, parseJson } from '../db';
 import { indexStmt, unindexStmt } from '../search';
-import { cleanText, InvalidInput, patchStmt } from './util';
+import { assertLinked, cleanText, InvalidInput, patchStmt } from './util';
 
 export type Habit = {
 	id: string;
@@ -67,18 +67,38 @@ export async function habitLogDates(db: D1Database, habitId: string, since?: str
 	).results;
 }
 
-export async function listHabits(db: D1Database, today: string, includeInactive = false) {
-	const rows = (await db.prepare(`SELECT * FROM habits ${includeInactive ? '' : 'WHERE active = 1'} ORDER BY active DESC, sort, created_at`).all<Row>()).results;
-	const logs = (
-		await db
-			.prepare('SELECT habit_id, date, minimum, value FROM habit_log WHERE date >= ?')
-			.bind(addDays(today, -7 * 60))
-			.all<{ habit_id: string; date: string; minimum: number; value: number | null }>()
-	).results;
+type LogRow = { habit_id: string; date: string; minimum: number; value: number | null };
+
+/** Habits with this week, the last 7 days and consistency. `only` narrows to one habit, or to a goal's habits. */
+export async function listHabits(db: D1Database, today: string, includeInactive = false, only: { id?: string; goalId?: string } = {}) {
+	const where: string[] = includeInactive ? [] : ['h.active = 1'];
+	const args: string[] = [];
+	if (only.id) {
+		where.push('h.id = ?');
+		args.push(only.id);
+	}
+	if (only.goalId) {
+		where.push('h.goal_id = ?');
+		args.push(only.goalId);
+	}
+	const [rows, logs] = await Promise.all([
+		db.prepare(`SELECT h.* FROM habits h ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY h.active DESC, h.sort, h.created_at`).bind(...args).all<Row>(),
+		// 60 weeks back is enough for weeks-on-target; only for the habits being listed.
+		db
+			.prepare(`SELECT l.habit_id, l.date, l.minimum, l.value FROM habit_log l JOIN habits h ON h.id = l.habit_id WHERE ${[...where, 'l.date >= ?'].join(' AND ')}`)
+			.bind(...args, addDays(today, -7 * 60))
+			.all<LogRow>()
+	]);
+	const logsBy = new Map<string, LogRow[]>();
+	for (const l of logs.results) {
+		const list = logsBy.get(l.habit_id);
+		if (list) list.push(l);
+		else logsBy.set(l.habit_id, [l]);
+	}
 	const start = weekStart(today);
 	const weekDays = Array.from({ length: 7 }, (_, i) => addDays(start, i));
-	return rows.map(toHabit).map((h) => {
-		const byDate = new Map(logs.filter((l) => l.habit_id === h.id).map((l) => [l.date, l]));
+	return rows.results.map(toHabit).map((h) => {
+		const byDate = new Map((logsBy.get(h.id) ?? []).map((l) => [l.date, l]));
 		const dates = new Set(byDate.keys());
 		const days = weekDays.map((d) => ({ date: d, done: dates.has(d), minimum: !!byDate.get(d)?.minimum }));
 		return {
@@ -132,7 +152,10 @@ export type HabitInput = Partial<
 
 const COLUMNS = ['name', 'details', 'frequency', 'target_per_week', 'minimum', 'active', 'goal_id', 'schedule', 'days', 'time_of_day', 'unit', 'target_value', 'sort'] as const;
 
-function check(input: HabitInput, requireName: boolean, before?: Habit): HabitInput {
+async function check(db: D1Database, input: HabitInput, requireName: boolean, before?: Habit): Promise<HabitInput> {
+	await assertLinked(db, 'goals', input.goal_id);
+	if (input.active !== undefined) input = { ...input, active: input.active ? 1 : 0 };
+	if (input.sort !== undefined && !Number.isInteger(input.sort)) throw new InvalidInput('sort must be a whole number');
 	const out: HabitInput = { ...input, name: cleanText(input.name, 120, 'name', requireName), details: cleanText(input.details, 2000, 'details') };
 	if (input.minimum !== undefined && input.minimum !== null) out.minimum = cleanText(input.minimum, 120, 'minimum') || null;
 	if (input.unit !== undefined && input.unit !== null) out.unit = cleanText(input.unit, 30, 'unit') || null;
@@ -152,8 +175,9 @@ function check(input: HabitInput, requireName: boolean, before?: Habit): HabitIn
 		if (!out.days?.length) out.days = p.days;
 		if (input.target_per_week === undefined) out.target_per_week = p.per_week;
 	}
+	// Every day means 7 and set days mean how many days: only N-a-week habits choose the number.
 	const schedule = out.schedule ?? before?.schedule ?? 'weekly';
-	if (out.schedule !== undefined || out.days !== undefined) {
+	if (out.schedule !== undefined || out.days !== undefined || out.target_per_week !== undefined) {
 		if (schedule === 'daily') out.target_per_week = 7;
 		if (schedule === 'days') {
 			const days = out.days ?? before?.days ?? [];
@@ -167,7 +191,7 @@ function check(input: HabitInput, requireName: boolean, before?: Habit): HabitIn
 }
 
 export async function createHabit(db: D1Database, input: HabitInput, now: Date = new Date()): Promise<Habit> {
-	const h = check(input, true);
+	const h = await check(db, input, true);
 	const id = newId();
 	await db.batch([
 		db
@@ -199,7 +223,7 @@ export async function createHabit(db: D1Database, input: HabitInput, now: Date =
 export async function updateHabit(db: D1Database, id: string, patch: HabitInput): Promise<Habit | null> {
 	const before = await getHabit(db, id);
 	if (!before) return null;
-	const p = check(patch, false, before);
+	const p = await check(db, patch, false, before);
 	const stmt = patchStmt(db, 'habits', id, p as Record<string, unknown>, COLUMNS);
 	if (stmt) await db.batch([stmt, ...indexStmt(db, 'habit', id, p.name ?? before.name, p.details ?? before.details, null)]);
 	return getHabit(db, id);

@@ -7,7 +7,7 @@ import type { RequestHandler } from './$types';
 export const PATCH: RequestHandler = async ({ params, platform, request }) => {
 	if (!isRecordKind(params.kind)) throw error(404, 'Not found');
 	const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-	if (!body) throw error(400, 'Bad request');
+	if (!body || typeof body !== 'object' || Array.isArray(body)) throw error(400, 'Bad request');
 	try {
 		const db = platform!.env.DB;
 		const updated = await RECORDS[params.kind].update(db, params.id, body, todayIn((await getSettings(db)).timezone));

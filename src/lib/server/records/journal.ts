@@ -48,6 +48,7 @@ export async function updateJournalFields(db: D1Database, id: string, patch: { t
 	if (patch.mood != null && !(Number.isInteger(patch.mood) && patch.mood >= 1 && patch.mood <= 5)) throw new InvalidInput('mood is 1 to 5');
 	const p: Record<string, unknown> = { ...patch };
 	if (patch.title !== undefined) p.title = cleanText(patch.title, 200, 'title', true);
+	if (patch.quick !== undefined) p.quick = patch.quick ? 1 : 0;
 	if (patch.tags !== undefined) p.tags = Array.isArray(patch.tags) ? [...new Set(patch.tags.map((t) => String(t).trim().toLowerCase()).filter(Boolean))].slice(0, 12) : [];
 	const stmt = patchStmt(db, 'journal', id, p, ['type', 'tags', 'mood', 'quick', 'title']);
 	if (stmt) await stmt.run();
@@ -73,12 +74,10 @@ function shiftMonth(d: string, n: number): string {
 }
 
 export async function onThisDay(db: D1Database, today: string): Promise<{ label: (typeof AGO)[number]['label']; entries: JournalRow[] }[]> {
-	const out = [];
-	for (const a of AGO) {
-		const entries = (await db.prepare('SELECT * FROM journal WHERE date = ? AND quick = 0 ORDER BY created_at').bind(a.back(today)).all<JournalRow>()).results;
-		if (entries.length) out.push({ label: a.label, entries });
-	}
-	return out;
+	const dates = AGO.map((a) => a.back(today));
+	// One query for all three days.
+	const rows = (await db.prepare('SELECT * FROM journal WHERE date IN (?, ?, ?) AND quick = 0 ORDER BY created_at').bind(...dates).all<JournalRow>()).results;
+	return AGO.map((a, i) => ({ label: a.label, entries: rows.filter((r) => r.date === dates[i]) })).filter((x) => x.entries.length);
 }
 
 const COMMON = new Set(

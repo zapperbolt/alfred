@@ -30,9 +30,12 @@ async function checkinPage(db: D1Database, date: string): Promise<JournalRow | n
 export async function checkinStatus(db: D1Database, tz: string, now: Date = new Date()): Promise<CheckinStatus> {
 	const hour = localHour(tz, now);
 	if (hour >= 4 && hour < 18) return 'not_yet';
-	const date = checkinDate(tz, now);
-	const done = (await checkinPage(db, date)) || (await db.prepare('SELECT 1 FROM captures WHERE client_id = ?').bind(`checkin-${date}`).first());
-	return done ? 'done' : 'due';
+	return (await checkinDone(db, checkinDate(tz, now))) ? 'done' : 'due';
+}
+
+/** Whether the evening check-in for `date` has been saved, whatever the hour. */
+export async function checkinDone(db: D1Database, date: string): Promise<boolean> {
+	return !!((await checkinPage(db, date)) || (await db.prepare('SELECT 1 FROM captures WHERE client_id = ?').bind(`checkin-${date}`).first()));
 }
 
 export type CheckinInput = { date: string; answers: Record<string, string>; mood?: number; tomorrow?: string; oneThing?: OneThing };

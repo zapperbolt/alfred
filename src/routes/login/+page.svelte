@@ -6,6 +6,7 @@
 
 	let canPasskey = $state(false);
 	let busy = $state(false);
+	let sending = $state(false);
 	let passkeyError = $state('');
 
 	onMount(() => {
@@ -25,20 +26,30 @@
 
 <svelte:head><title>Alfred</title></svelte:head>
 
-<main class="mx-auto flex min-h-[85dvh] max-w-sm flex-col justify-center px-4">
+<main class="mx-auto flex min-h-[85dvh] max-w-sm flex-col justify-center px-5 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
 	<h1 class="text-center text-4xl">Alfred</h1>
 	<p class="mt-2 text-center text-sm text-muted">Welcome back.</p>
-	<div class="card mt-8 space-y-4 p-5">
+	<div class="card mt-8 flex flex-col gap-4">
 		{#if canPasskey}
 			<button type="button" class="btn w-full" onclick={unlock} disabled={busy}>Unlock with Face ID or Touch ID</button>
 			{#if passkeyError}<p class="text-sm text-accent" role="alert">{passkeyError}</p>{/if}
 		{/if}
-		<form method="POST" use:enhance class="space-y-4">
-			<label class="block text-sm font-medium">
-				Passcode
+		<form
+			method="POST"
+			class="flex flex-col gap-4"
+			use:enhance={() => {
+				sending = true;
+				return async ({ update }) => {
+					await update();
+					sending = false;
+				};
+			}}
+		>
+			<label>
+				<span class="label">Passcode</span>
 				<input name="passcode" type="password" autocomplete="current-password" required class="field" />
 			</label>
-			<button class="{canPasskey ? 'btn-ghost' : 'btn'} w-full">Unlock</button>
+			<button class="{canPasskey ? 'btn-ghost' : 'btn'} w-full" disabled={sending}>{sending ? 'Unlocking…' : 'Unlock'}</button>
 		</form>
 		{#if form?.error}<p class="text-sm text-accent" role="alert">{form.error}</p>{/if}
 	</div>

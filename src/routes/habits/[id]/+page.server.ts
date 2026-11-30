@@ -7,7 +7,7 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ platform, params }) => {
 	const db = platform!.env.DB;
 	const today = todayIn((await getSettings(db)).timezone);
-	const habit = (await listHabits(db, today, true)).find((h) => h.id === params.id);
+	const [habit] = await listHabits(db, today, true, { id: params.id });
 	if (!habit) throw error(404, 'Not found');
 	const logs = await habitLogDates(db, habit.id, addDays(today, -7 * 12));
 	const values = logs

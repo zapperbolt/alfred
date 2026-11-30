@@ -42,7 +42,17 @@
 		title = why = targetDate = unit = start = target = '';
 		measured = false;
 	}
+	let saving = $state(false);
 	async function add() {
+		if (saving) return;
+		saving = true;
+		try {
+			await addGoal();
+		} finally {
+			saving = false;
+		}
+	}
+	async function addGoal() {
 		error = '';
 		if (!title.trim()) return;
 		const startValue = measured ? readNumber(start) : null;
@@ -57,15 +67,15 @@
 		}
 		try {
 			await api.create('goals', {
-				title,
-				why,
+				title: title.trim(),
+				why: why.trim(),
 				target_date: targetDate || null,
 				unit: measured ? unit.trim() || null : null,
 				start_value: startValue,
 				target_value: targetValue
 			});
 		} catch (e) {
-			error = e instanceof ApiError ? sentence(e.message) : 'That did not save.';
+			error = e instanceof ApiError ? sentence(e.message) : "That didn't save. Try again in a moment.";
 			return;
 		}
 		reset();
@@ -80,7 +90,7 @@
 	<div class="flex flex-col gap-3">
 		<PageHeader title="Goals" subtitle="What you're working towards." back={{ href: '/more', label: 'More' }} />
 		{#if !adding}
-			<button type="button" class="btn-text accent self-end" onclick={() => (adding = true)}><Icon name="plus" size={18} />Add goal</button>
+			<button type="button" class="btn-text accent -mr-1 gap-1 self-end" onclick={() => (adding = true)}><Icon name="plus" size={18} />Add goal</button>
 		{/if}
 	</div>
 
@@ -116,7 +126,7 @@
 						error = '';
 					}}>Cancel</button
 				>
-				<button class="btn" disabled={!title.trim()}>Add goal</button>
+				<button class="btn" disabled={!title.trim() || saving}>Add goal</button>
 			</div>
 		</form>
 	{/if}
@@ -127,7 +137,7 @@
 				{@const line = g.measured ? '' : plainLine(g)}
 				<li>
 					<a href="/goals/{g.id}" class="card flex flex-col gap-2">
-						<span class="font-semibold leading-snug">{g.title}</span>
+						<span class="leading-snug font-semibold break-words">{g.title}</span>
 						{#if g.why}<span class="truncate text-sm text-muted">{g.why}</span>{/if}
 						{#if g.measured}
 							<span class="mt-1 flex items-baseline justify-between gap-3 text-sm">
@@ -154,10 +164,10 @@
 	{/if}
 
 	{#if others.length}
-		<Section title="Finished and set aside">
+		<Section title="Paused, done and set aside">
 			<ul class="rows">
 				{#each others as g (g.id)}
-					<li><a href="/goals/{g.id}" class="row justify-between"><span class="text-muted">{g.title}</span><span class="text-xs text-muted">{STATUS[g.status]}</span></a></li>
+					<li><a href="/goals/{g.id}" class="row justify-between"><span class="min-w-0 truncate text-muted">{g.title}</span><span class="shrink-0 text-xs text-muted">{STATUS[g.status]}</span></a></li>
 				{/each}
 			</ul>
 		</Section>

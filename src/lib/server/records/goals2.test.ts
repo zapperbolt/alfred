@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { testDb } from '../testdb';
 import { createGoal, deleteGoalLog, getGoal, listGoals, logGoalValue, measureProgress, updateGoal } from './goals';
 import { createHabit, toggleHabitLog } from './habits';
@@ -66,5 +66,25 @@ describe('goals', () => {
 		for (const d of ['2026-11-26', '2026-11-27']) await toggleHabitLog(db, h.id, d);
 		const page = (await getGoal(db, g.id, '2026-11-30'))!;
 		expect(page.habits[0]).toMatchObject({ name: 'Core', consistency: 50 });
+	});
+});
+
+describe('goals, timezones', () => {
+	it('getGoal without a date uses the owner’s today', async () => {
+		const db = testDb();
+		const g = await createGoal(db, { title: 'Abs' }, NOW);
+		const h = await createHabit(db, { name: 'Core', schedule: 'daily', goal_id: g.id }, NOW);
+		await toggleHabitLog(db, h.id, '2026-12-01');
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-11-30T20:00:00Z')); // 04:00 on 1 December in Singapore
+		try {
+			expect((await getGoal(db, g.id))!.habits[0].doneToday).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+	it('rejects an unknown linked goal on a habit', async () => {
+		const db = testDb();
+		await expect(createHabit(db, { name: 'x', goal_id: 'nope' }, NOW)).rejects.toThrow(/goal/);
 	});
 });

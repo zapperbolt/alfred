@@ -3,7 +3,7 @@
 import { daysBetween, isIsoDate } from '$lib/time';
 import { newId, nowIso } from '../db';
 import { indexStmt, unindexStmt } from '../search';
-import { cleanText, InvalidInput, patchStmt } from './util';
+import { cleanText, emptyToNull, InvalidInput, patchStmt } from './util';
 
 export type Person = {
 	id: string;
@@ -59,6 +59,12 @@ type PersonInput = Partial<Pick<Person, 'name' | 'relation' | 'birthday' | 'note
 const COLUMNS = ['name', 'relation', 'birthday', 'notes', 'gifts', 'last_contact', 'contact_every_days'] as const;
 
 function check(input: PersonInput, requireName: boolean): Record<string, unknown> {
+	input = {
+		...input,
+		birthday: emptyToNull(input.birthday as string),
+		last_contact: emptyToNull(input.last_contact as string),
+		contact_every_days: emptyToNull(input.contact_every_days as number)
+	};
 	const out: Record<string, unknown> = {
 		...input,
 		name: cleanText(input.name, 80, 'name', requireName),

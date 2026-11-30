@@ -28,5 +28,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (!isPublicPath(path)) response.headers.set('cache-control', 'private, no-store');
 	response.headers.set('referrer-policy', 'same-origin');
 	response.headers.set('x-content-type-options', 'nosniff');
+	// Alfred is never shown inside another site's frame (clickjacking).
+	response.headers.set('x-frame-options', 'DENY');
 	return response;
 };

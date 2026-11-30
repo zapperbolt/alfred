@@ -90,3 +90,15 @@ describe('new note kinds', () => {
 		await expect(createNote(db, { title: 'x', type: 'link', url: 'javascript:alert(1)' }, NOW)).rejects.toThrow();
 	});
 });
+
+describe('people and events, empty values and links', () => {
+	it('an empty birthday, last catch-up or contact rhythm clears it', async () => {
+		const db = testDb();
+		const p = await createPerson(db, { name: 'Sam', birthday: '1990-05-01', last_contact: '2026-11-01', contact_every_days: 7 }, NOW);
+		expect(await updatePerson(db, p.id, { birthday: '', last_contact: '', contact_every_days: '' as never })).toMatchObject({ birthday: null, last_contact: null, contact_every_days: null });
+	});
+	it('an event must point at a real person', async () => {
+		const db = testDb();
+		await expect(createEvent(db, { title: 'Dinner', date: '2026-12-01', person_id: 'nobody' }, NOW)).rejects.toThrow(/person/);
+	});
+});

@@ -134,3 +134,40 @@ describe('reviews', () => {
 		expect((await db.prepare('SELECT paragraph FROM reviews').first<{ paragraph: string }>())!.paragraph).toBe('A steady week. Reading held up.');
 	});
 });
+
+describe('reviews and patterns, more', () => {
+	it('counts a task finished early on Monday morning, Singapore time, in that week', async () => {
+		const db = testDb();
+		const t = await createTask(db, { title: 'Essay' }, OLD);
+		// 07:00 on Monday 23 Nov in Singapore is still Sunday 22 Nov in UTC.
+		await updateTask(db, t.id, { status: 'done' }, new Date('2026-11-22T23:00:00Z'));
+		expect((await reviewStats(db, '2026-11-23', '2026-11-29', 'Asia/Singapore')).tasksDone).toBe(1);
+		expect((await reviewStats(db, '2026-11-16', '2026-11-22', 'Asia/Singapore')).tasksDone).toBe(0);
+	});
+	it('a set-days habit is compared only on its own days', async () => {
+		const db = testDb();
+		const h = await createHabit(db, { name: 'Gym', schedule: 'days', days: [1] }, OLD); // Mondays
+		// Every Monday done (mood 5); every other day it was never asked of you (mood 3).
+		for (let d = '2026-10-05'; d <= '2026-11-29'; d = addDays(d, 1)) {
+			const monday = new Date(`${d}T12:00:00Z`).getUTCDay() === 1;
+			if (monday) await toggleHabitLog(db, h.id, d);
+			await page(db, d, monday ? 5 : 3);
+		}
+		expect((await patterns(db, '2026-11-30')).mood).toEqual([]); // no missed Mondays: nothing to compare
+	});
+});
+
+describe('timeline, more', () => {
+	it('an event links to its day on the calendar', async () => {
+		const db = testDb();
+		await createEvent(db, { title: 'Trip to Bali', date: '2026-11-10', kind: 'trip' }, OLD);
+		const items = (await timeline(db, '2026-11-30')).flatMap((m) => m.items);
+		expect(items.find((i) => i.title === 'Trip to Bali')!.href).toBe('/calendar?month=2026-11&day=2026-11-10');
+	});
+	it('dates what was stored in UTC by the owner’s own day', async () => {
+		const db = testDb();
+		await createGoal(db, { title: 'Run a 10k' }, new Date('2026-11-29T23:00:00Z')); // 07:00 on 30 Nov in Singapore
+		const items = (await timeline(db, '2026-11-30', 'Asia/Singapore')).flatMap((m) => m.items);
+		expect(items.find((i) => i.kind === 'goal_set')!.date).toBe('2026-11-30');
+	});
+});

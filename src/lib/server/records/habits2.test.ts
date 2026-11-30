@@ -66,3 +66,22 @@ describe('measured habits', () => {
 		expect(l.consistency).toBe(36); // 4 of 11 days since the 20th
 	});
 });
+
+describe('habit targets stay true to the schedule', () => {
+	it('a daily or set-day habit keeps its own weekly target', async () => {
+		const db = testDb();
+		const d = await createHabit(db, { name: 'Wake at 6', schedule: 'daily' }, NOW);
+		expect(await updateHabit(db, d.id, { target_per_week: 3 })).toMatchObject({ schedule: 'daily', target_per_week: 7 });
+		const s = await createHabit(db, { name: 'Gym', schedule: 'days', days: [1, 3, 5] }, NOW);
+		expect(await updateHabit(db, s.id, { target_per_week: 1 })).toMatchObject({ schedule: 'days', target_per_week: 3 });
+	});
+	it('lists only the habits asked for', async () => {
+		const db = testDb();
+		const a = await createHabit(db, { name: 'A', schedule: 'daily' }, NOW);
+		await createHabit(db, { name: 'B', schedule: 'daily' }, NOW);
+		await toggleHabitLog(db, a.id, TODAY);
+		const only = await listHabits(db, TODAY, true, { id: a.id });
+		expect(only.map((h) => h.name)).toEqual(['A']);
+		expect(only[0].doneToday).toBe(true);
+	});
+});

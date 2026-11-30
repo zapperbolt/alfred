@@ -40,11 +40,11 @@
 	/>
 
 	{#each shown as r (r.period)}
-		<article class="card flex flex-col gap-5">
+		<article class="card flex flex-col gap-4">
 			<h2>{heading(r)}</h2>
-			{#if r.paragraph}<p class="prose-page text-[1.0625rem]">{r.paragraph}</p>{/if}
+			{#if r.paragraph}<p class="prose-page">{r.paragraph}</p>{/if}
 
-			<dl class="grid grid-cols-2 gap-x-4 gap-y-4">
+			<dl class="grid grid-cols-2 gap-4">
 				{#each numbers(r) as n (n.label)}
 					<div>
 						<dt class="text-xs text-muted">{n.label}</dt>
@@ -55,11 +55,11 @@
 
 			{#if r.stats.habits.length}
 				<div>
-					<p class="eyebrow mb-1">Habits</p>
+					<h3 class="eyebrow mb-1">Habits</h3>
 					<ul class="rows">
 						{#each r.stats.habits as h, i (i)}
-							<li class="flex min-h-10 items-center justify-between gap-3 text-sm">
-								<span>{h.name}</span><span class="text-muted tabular-nums">{h.done}/{h.expected}</span>
+							<li class="flex min-h-11 items-center justify-between gap-3 py-2 text-sm">
+								<span class="min-w-0 break-words">{h.name}</span><span class="shrink-0 text-muted tabular-nums">{h.done}/{h.expected}</span>
 							</li>
 						{/each}
 					</ul>
@@ -68,11 +68,11 @@
 
 			{#if r.stats.goals.length}
 				<div>
-					<p class="eyebrow mb-1">Goals</p>
+					<h3 class="eyebrow mb-1">Goals</h3>
 					<ul class="rows">
 						{#each r.stats.goals as g, i (i)}
-							<li class="flex min-h-10 items-center justify-between gap-3 text-sm">
-								<span>{g.title}</span><span class="text-muted tabular-nums">{num(g.from)} → {num(g.to)}{g.unit ? ` ${g.unit}` : ''}</span>
+							<li class="flex min-h-11 items-center justify-between gap-3 py-2 text-sm">
+								<span class="min-w-0 break-words">{g.title}</span><span class="shrink-0 text-muted tabular-nums">{num(g.from)} → {num(g.to)}{g.unit ? ` ${g.unit}` : ''}</span>
 							</li>
 						{/each}
 					</ul>
@@ -81,10 +81,10 @@
 
 			{#if r.stats.milestones.length}
 				<div>
-					<p class="eyebrow mb-1">Milestones</p>
+					<h3 class="eyebrow mb-1">Milestones</h3>
 					<ul class="rows">
 						{#each r.stats.milestones as m, i (i)}
-							<li class="flex min-h-10 items-center text-sm">{m}</li>
+							<li class="flex min-h-11 items-center py-2 text-sm">{m}</li>
 						{/each}
 					</ul>
 				</div>

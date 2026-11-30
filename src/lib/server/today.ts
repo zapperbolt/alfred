@@ -1,14 +1,16 @@
 // Today is a page, not a dashboard (senate D12): the date, one prompt, the mic,
 // and below the fold a few quiet things. No streaks, no red counts.
+// Everything is read in parallel, and habits and events are read once and
+// shared with the nudges, to stay well inside the free plan's limits.
 import { promptFor } from '$lib/prompts';
-import { addDays, daysBetween, localHour, todayIn, weekStart } from '$lib/time';
+import { addDays, daysBetween, localHour, todayIn } from '$lib/time';
 import { getSettings, parseJson } from './db';
 import { listHabits } from './records/habits';
 import { onThisDay } from './records/journal';
 import { listNotes } from './records/notes';
 import { listTasks } from './records/tasks';
 import { checkinStatus, lastNightDifferently } from './checkin';
-import { getDay, morningStatus } from './morning';
+import { getDay, morningStatusAt } from './morning';
 import { nudges } from './nudges';
 import { eventsBetween } from './records/events';
 import { intentionFor, isWeekReviewTime, latestPageToday, nextFollowUp, weekInWords } from './rituals';
@@ -33,8 +35,9 @@ export async function loadToday(db: D1Database, tz: string, now: Date = new Date
 
 	const lastCapture = settings.last_capture_at ? todayIn(tz, new Date(settings.last_capture_at)) : null;
 	const welcomeBack = !!lastCapture && daysBetween(lastCapture, date) >= 3;
+	const weekTime = isWeekReviewTime(tz, now, hour);
 
-	const [reflection, intention, followUp, noticed, allToday, habits, important, ago, moodPage] = await Promise.all([
+	const [reflection, intention, followUp, noticed, allToday, habits, important, ago, moodPage, upcoming, day, review, checkin, fromLastNight, lastPage, week] = await Promise.all([
 		db.prepare('SELECT learnings, briefing FROM reflections WHERE date = ?').bind(addDays(date, -1)).first<{ learnings: string; briefing: string }>(),
 		intentionFor(db, date),
 		nextFollowUp(db, date, now),
@@ -46,53 +49,44 @@ export async function loadToday(db: D1Database, tz: string, now: Date = new Date
 		listHabits(db, today),
 		listNotes(db, { pinned: true }),
 		onThisDay(db, date),
-		latestPageToday(db, date)
+		latestPageToday(db, date),
+		eventsBetween(db, today, addDays(today, 3)),
+		getDay(db, today),
+		db
+			.prepare('SELECT period, kind FROM reviews WHERE created_at >= ? ORDER BY end_date DESC LIMIT 1')
+			.bind(new Date(now.getTime() - 2 * 86_400_000).toISOString())
+			.first<{ period: string; kind: string }>(),
+		checkinStatus(db, tz, now),
+		// The morning overview (owner's decision, 2026-11-30): what's possible today, never misses.
+		mode === 'morning' ? lastNightDifferently(db, today) : Promise.resolve(null),
+		welcomeBack
+			? db.prepare("SELECT id, date, body FROM journal WHERE quick = 0 AND type != 'intention' ORDER BY date DESC, created_at DESC").first<{ id: string; date: string; body: string }>()
+			: Promise.resolve(null),
+		weekTime ? weekInWords(db, date, tz) : Promise.resolve(null)
 	]);
+	// Shares what was just read, so nothing is loaded twice.
+	const nudgeList = await nudges(db, tz, now, !!settings.honest, { habits, events: upcoming });
 
 	const overdue = allToday.filter((t) => t.due_date !== null && t.due_date < today);
-	const tasks = welcomeBack ? allToday.filter((t) => !overdue.includes(t)) : allToday;
-	const lastPage = welcomeBack
-		? await db.prepare("SELECT id, date, body FROM journal WHERE quick = 0 AND type != 'intention' ORDER BY date DESC, created_at DESC").first<{ id: string; date: string; body: string }>()
-		: null;
-
-	// The morning overview (owner's decision, 2026-11-30): what's possible today, never misses.
-	const daysLeft = 7 - daysBetween(weekStart(today), today);
-	const overview =
-		mode === 'morning'
-			? {
-					habitsToGo: habits
-						.map((h) => ({ id: h.id, name: h.name, left: Math.min(daysLeft, h.week.target - h.week.done) }))
-						.filter((h) => h.left > 0),
-					fromLastNight: await lastNightDifferently(db, today)
-				}
-			: null;
-
+	const openToday = allToday.filter((t) => !overdue.includes(t));
 	const ORDER = { morning: 0, anytime: 1, evening: 2 } as const;
 	const habitsToday = habits.filter((h) => h.dueToday || h.doneToday).sort((a, b) => ORDER[a.time_of_day] - ORDER[b.time_of_day]);
-	const upcoming = await eventsBetween(db, today, addDays(today, 3));
-	const day = await getDay(db, today);
-	const openToday = allToday.filter((t) => !overdue.includes(t));
-	const plannedMin = openToday.reduce((n, t) => n + (t.estimate_min ?? 0), 0);
-	const review = await db
-		.prepare("SELECT period, kind FROM reviews WHERE created_at >= ? ORDER BY end_date DESC LIMIT 1")
-		.bind(new Date(now.getTime() - 2 * 86_400_000).toISOString())
-		.first<{ period: string; kind: string }>();
 
 	return {
 		date,
 		today,
-		overview,
-		morning: { status: await morningStatus(db, tz, now), day },
+		overview: mode === 'morning' ? { fromLastNight } : null,
+		morning: { status: morningStatusAt(!!day, hour), day },
 		eventsToday: upcoming.filter((e) => e.date === today),
 		comingUp: upcoming.filter((e) => e.date > today),
 		overdue: welcomeBack ? [] : overdue,
 		openToday,
-		plannedMin,
+		plannedMin: openToday.reduce((n, t) => n + (t.estimate_min ?? 0), 0),
 		dayHours: settings.day_hours,
 		habitsToday,
-		nudges: (await nudges(db, tz, now, !!settings.honest)).slice(0, 3),
+		nudges: nudgeList.slice(0, 3),
 		review,
-		checkin: await checkinStatus(db, tz, now),
+		checkin,
 		greeting,
 		mode,
 		prompt: promptFor(mode === 'evening' ? 'evening' : 'morning', date),
@@ -103,12 +97,10 @@ export async function loadToday(db: D1Database, tz: string, now: Date = new Date
 		welcomeBack,
 		overdueCount: welcomeBack ? overdue.length : 0,
 		lastPage,
-		tasks,
-		habits,
 		important,
 		onThisDay: ago,
 		moodPage: moodPage ? { id: moodPage.id, mood: moodPage.mood } : null,
-		weekInWords: isWeekReviewTime(tz, now, hour) ? worthShowing(await weekInWords(db, date)) : null
+		weekInWords: week ? worthShowing(week) : null
 	};
 }
 

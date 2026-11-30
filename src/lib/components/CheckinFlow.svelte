@@ -34,7 +34,7 @@
 	});
 
 	const step = $derived(steps[Math.min(draft.step, steps.length - 1)]);
-	const questionCount = $derived(steps.length - 2);
+	const questionCount = CHECKIN_QUESTIONS.length;
 	const answered = $derived(CHECKIN_QUESTIONS.filter((q) => (draft.answers[q.id] ?? '').trim()));
 
 	let recording = $state<Recording | null>(null);
@@ -109,7 +109,8 @@
 			}
 		}
 		reading = false;
-		if (!noticed) finish();
+		// Closed while Alfred was reading: finish() already ran.
+		if (!noticed && checkin.open) finish();
 	}
 
 	function finish() {
@@ -153,9 +154,11 @@
 	const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 </script>
 
+<svelte:window onkeydown={(e) => e.key === 'Escape' && checkin.open && !reading && !noticed && close()} />
+
 {#if checkin.open && (reading || noticed)}
 	<div class="fixed inset-0 z-50 flex flex-col bg-page" role="dialog" aria-modal="true" aria-label="Evening check-in saved">
-		<div class="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-6 px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+		<div class="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col justify-center-safe gap-6 overflow-y-auto px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
 			<p class="eyebrow">Saved to your journal</p>
 			{#if noticed}
 				<h1 class="text-[1.75rem]">Anything to keep?</h1>
@@ -184,7 +187,7 @@
 				</button>
 			</div>
 
-			<div class="flex flex-1 flex-col justify-center gap-6 py-6">
+			<div class="flex min-h-0 flex-1 flex-col justify-center-safe gap-6 overflow-y-auto py-6">
 				{#if step.kind === 'three'}
 					<p class="eyebrow">This morning you picked</p>
 					<h1 class="text-[1.75rem]">Which of your three got done?</h1>
@@ -192,7 +195,7 @@
 						{#each checkin.priorities as p, i (p.task_id)}
 							<li class="row">
 								<Check checked={p.done} label="{p.done ? 'Not done' : 'Done'}: {p.title}" onclick={() => toggleThree(i)} />
-								<span class="flex-1 leading-snug {p.done ? 'text-muted line-through' : ''}">{p.title}</span>
+								<span class="min-w-0 flex-1 leading-snug break-words {p.done ? 'text-muted line-through' : ''}">{p.title}</span>
 							</li>
 						{/each}
 					</ul>
@@ -201,7 +204,7 @@
 					</p>
 				{:else if step.kind === 'one-thing'}
 					<p class="eyebrow">This morning you said</p>
-					<p class="serif text-2xl leading-snug">“{checkin.intention}”</p>
+					<p class="serif text-2xl leading-snug break-words">“{checkin.intention}”</p>
 					<p class="text-muted">Did it happen?</p>
 					<div class="grid grid-cols-3 gap-2">
 						{#each [{ id: 'yes', label: 'Yes' }, { id: 'partly', label: 'Partly' }, { id: 'not_today', label: 'Not today' }] as o (o.id)}
@@ -258,7 +261,7 @@
 						<p class="text-muted">Nothing to keep on the page tonight{draft.tomorrow?.trim() ? ', but tomorrow’s one thing is saved' : ''}.</p>
 					{/if}
 				{/if}
-				{#if note}<p class="text-sm text-accent" role="status">{note}</p>{/if}
+				{#if note}<p class="text-sm text-accent" role="alert">{note}</p>{/if}
 			</div>
 
 			{#if step.kind === 'review'}

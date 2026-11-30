@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { b64url as B } from '$lib/b64url';
 const b64url = B.encode;
 const unb64url = B.decode;
-import { encryptPayload, sendPush, vapidJwt, vapidKeys } from './push';
+import { encryptPayload, sendPush, subscribe, vapidJwt, vapidKeys } from './push';
 import { testDb } from './testdb';
 
 // RFC 8291, Appendix A.
@@ -66,5 +66,42 @@ describe('sendPush', () => {
 		expect(seen[0].headers.get('content-encoding')).toBe('aes128gcm');
 		expect(seen[0].headers.get('authorization')).toMatch(/^vapid t=.+, k=.+$/);
 		expect((await db.prepare('SELECT endpoint FROM push_subscriptions').all()).results).toEqual([{ endpoint: 'https://push.example/ok' }]);
+	});
+});
+
+describe('subscribe', () => {
+	const keys = { p256dh: A.uaPublic, auth: A.auth };
+	it('accepts the real push services over https', async () => {
+		const db = testDb();
+		for (const endpoint of [
+			'https://fcm.googleapis.com/fcm/send/abc',
+			'https://web.push.apple.com/QGx',
+			'https://updates.push.services.mozilla.com/wpush/v2/x',
+			'https://wns2-par02p.notify.windows.com/w/?token=x'
+		])
+			expect(await subscribe(db, { endpoint, keys })).toBe(true);
+	});
+	it('refuses anything the Worker should not POST to', async () => {
+		const db = testDb();
+		for (const endpoint of [
+			'http://fcm.googleapis.com/fcm/send/abc',
+			'https://169.254.169.254/latest',
+			'https://localhost/x',
+			'https://evil.example/push',
+			'https://fcm.googleapis.com.evil.example/x',
+			'https://user:pw@fcm.googleapis.com/x',
+			'https://fcm.googleapis.com:8443/x'
+		])
+			expect(await subscribe(db, { endpoint, keys })).toBe(false);
+		expect(await subscribe(db, { endpoint: 'https://fcm.googleapis.com/x', keys: { p256dh: 'short', auth: A.auth } })).toBe(false);
+		expect(await subscribe(db, { endpoint: 'https://fcm.googleapis.com/x', keys: { p256dh: A.uaPublic, auth: 'x' } })).toBe(false);
+		expect((await db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions').first<{ n: number }>())!.n).toBe(0);
+	});
+	it('never follows a redirect from a push service', async () => {
+		const db = testDb();
+		await subscribe(db, { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys });
+		let redirect: RequestRedirect | undefined;
+		await sendPush(db, { title: 'a', body: 'b', url: '/' }, (async (_u: string, init: RequestInit) => ((redirect = init.redirect), new Response(null, { status: 201 }))) as typeof fetch);
+		expect(redirect).toBe('manual');
 	});
 });

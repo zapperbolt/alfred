@@ -21,6 +21,7 @@
 	let view = $state<CaptureView | null>(null);
 	let saved = $state(false);
 	let chips = $state<NoticedChips | null>(null);
+	let sending = $state(false);
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let poller: ReturnType<typeof setTimeout> | undefined;
 
@@ -34,10 +35,12 @@
 		try {
 			recording = await startRecording({ store: outbox(), clientId: crypto.randomUUID() });
 			elapsed = 0;
+			const startedAt = Date.now();
+			// A quick tick so the level bar moves with the voice; the clock still shows whole seconds.
 			timer = setInterval(() => {
-				elapsed++;
+				elapsed = Math.floor((Date.now() - startedAt) / 1000);
 				level = recording?.level() ?? 0;
-			}, 1000);
+			}, 200);
 		} catch (e) {
 			const code = e instanceof RecorderError ? e.code : 'failed';
 			error =
@@ -51,7 +54,11 @@
 	}
 
 	async function deliver(clientId: string) {
-		const r = await flushOutbox();
+		const r = await flushOutbox().catch(() => null);
+		if (!r) {
+			note = "Saved on this device. It will send as soon as Alfred can be reached.";
+			return;
+		}
 		const sent = r.sent.find((s) => s.client_id === clientId);
 		if (r.needsLogin) {
 			location.href = '/login';
@@ -89,10 +96,18 @@
 
 	async function send() {
 		const t = text.trim();
-		if (!t) return;
-		const item = await enqueueText(outbox(), t);
-		text = '';
-		await deliver(item.client_id);
+		if (!t || sending) return;
+		sending = true;
+		error = '';
+		try {
+			const item = await enqueueText(outbox(), t);
+			text = '';
+			await deliver(item.client_id);
+		} catch {
+			error = "Couldn't keep that just now. Your words are still here; try again.";
+		} finally {
+			sending = false;
+		}
 	}
 
 	async function load(id: string) {
@@ -140,6 +155,7 @@
 	});
 
 	function keydown(e: KeyboardEvent) {
+		if (!sheet.open) return;
 		if (e.key === 'Escape') void close();
 		if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && sheet.mode !== 'page') {
 			e.preventDefault();
@@ -147,6 +163,8 @@
 		}
 	}
 </script>
+
+<svelte:window onkeydown={keydown} />
 
 {#if sheet.open}
 	<div class="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]" role="presentation" onclick={close}></div>
@@ -156,13 +174,12 @@
 		aria-modal="true"
 		aria-label="Speak to Alfred"
 		tabindex="-1"
-		onkeydown={keydown}
 	>
-		<div class="mx-auto mb-4 h-1 w-10 rounded-full bg-line"></div>
+		<div class="mx-auto mb-4 h-1 w-10 rounded-full bg-line" aria-hidden="true"></div>
 
 		{#if sheet.mode === 'page' && view}
 			<p class="serif text-lg text-muted">
-				{new Date(`${view.journal?.date ?? view.capture.created_at.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
+				{new Date(`${view.journal?.date ?? view.capture.created_at.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}
 			</p>
 			{#if view.journal}
 				<div class="mt-3"><EntryPage journal={view.journal} raw={view.capture.raw_input} live /></div>
@@ -187,8 +204,8 @@
 					use:focusOnOpen
 				></textarea>
 				<div class="mt-3 flex items-center justify-between">
-					<button type="button" class="min-h-0 text-sm text-muted" onclick={() => ((sheet.mode = 'record'), record())}>Speak instead</button>
-					<button type="button" class="btn" disabled={!text.trim()} onclick={send}>Save</button>
+					<button type="button" class="btn-text -ml-1" onclick={() => ((sheet.mode = 'record'), record())}>Speak instead</button>
+					<button type="button" class="btn" disabled={!text.trim() || sending} onclick={send}>{sending ? 'Saving…' : 'Save'}</button>
 				</div>
 			{:else}
 				<div class="flex flex-col items-center gap-4 py-6">
@@ -198,10 +215,10 @@
 						</div>
 						<p class="font-mono text-2xl tabular-nums" aria-live="off">{fmt(elapsed)}</p>
 						<button type="button" class="btn h-16 w-40 text-base" onclick={stop}>Done</button>
-						<button type="button" class="min-h-0 text-sm text-muted" onclick={async () => (await recording?.cancel(), (recording = null), clearInterval(timer), close())}>Cancel</button>
+						<button type="button" class="btn-text" onclick={async () => (await recording?.cancel(), (recording = null), clearInterval(timer), close())}>Cancel</button>
 					{:else if !note}
 						<button type="button" class="btn h-16 w-40 text-base" onclick={record}>Speak</button>
-						<button type="button" class="min-h-0 text-sm text-muted" onclick={() => (sheet.mode = 'type')}>Type instead</button>
+						<button type="button" class="btn-text" onclick={() => (sheet.mode = 'type')}>Type instead</button>
 					{/if}
 				</div>
 			{/if}

@@ -6,7 +6,7 @@
 
 <section class="flex flex-col gap-3 {card ? 'card' : ''}">
 	{#if title || action}
-		<div class="flex min-h-7 items-center justify-between gap-3">
+		<div class="flex min-h-7 items-center gap-3 {title ? 'justify-between' : 'justify-end'}">
 			{#if title}<h2>{title}</h2>{/if}
 			{#if action}{@render action()}{/if}
 		</div>

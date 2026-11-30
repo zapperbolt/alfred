@@ -30,7 +30,7 @@
 			<Section title="Habits and mood">
 				<ul class="rows">
 					{#each p.mood as m (m.habit)}
-						<li class="py-3 leading-relaxed">On days you did {m.habit} you felt {num(m.withMood)} out of 5; on days you didn't, {num(m.withoutMood)}.</li>
+						<li class="py-3 leading-relaxed">On days with {m.habit} you felt {num(m.withMood)} out of 5; on days without, {num(m.withoutMood)}.</li>
 					{/each}
 				</ul>
 			</Section>
@@ -40,7 +40,7 @@
 			<Section title="Numbers and mood">
 				<ul class="rows">
 					{#each p.measured as m (m.habit)}
-						<li class="py-3 leading-relaxed">After {num(m.threshold)}+ {m.unit} of {m.habit}: {num(m.aboveMood)}. Under: {num(m.belowMood)}.</li>
+						<li class="py-3 leading-relaxed">On days with {num(m.threshold)}+ {m.unit} of {m.habit} you felt {num(m.aboveMood)} out of 5; with less, {num(m.belowMood)}.</li>
 					{/each}
 				</ul>
 			</Section>
@@ -50,7 +50,7 @@
 			<Section title="What goes together">
 				<ul class="rows">
 					{#each p.together as t (`${t.a}|${t.b}`)}
-						<li class="py-3 leading-relaxed">When you {t.a}, you also {t.b} {t.withA}% of the time (vs {t.withoutA}%).</li>
+						<li class="py-3 leading-relaxed">{t.b} happens on {t.withA}% of days with {t.a}, and {t.withoutA}% of days without.</li>
 					{/each}
 				</ul>
 			</Section>

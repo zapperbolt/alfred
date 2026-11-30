@@ -177,3 +177,24 @@ describe('answer, retry, discard, stale', () => {
 		expect((await getCapture(e.DB, fresh.capture.id))!.status).toBe('processing');
 	});
 });
+
+describe('answer and retry only where they make sense', () => {
+	it('an answer to a capture that is already filed changes nothing and calls no AI', async () => {
+		const ai = fakeAi();
+		const e = env(ai);
+		const { capture } = await createCapture(e.DB, { client_id: 'c1', raw_input: RAW, source: 'text' }, TZ, NOW);
+		await e.DB.prepare("UPDATE captures SET status = 'filed' WHERE id = ?").bind(capture.id).run();
+		const c = await answerCapture(e, capture.id, 'Running', NOW);
+		expect(c.status).toBe('filed');
+		expect(ai.calls).toHaveLength(0);
+	});
+	it('retry on a capture waiting for review does not sort it again', async () => {
+		const ai = fakeAi();
+		const e = env(ai);
+		const { capture } = await createCapture(e.DB, { client_id: 'c1', raw_input: RAW, source: 'text' }, TZ, NOW);
+		await processCapture(e, capture.id, NOW);
+		const before = ai.calls.length;
+		expect((await retryCapture(e, capture.id, NOW)).status).toBe('review');
+		expect(ai.calls).toHaveLength(before);
+	});
+});

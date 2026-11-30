@@ -1,9 +1,9 @@
 // Tasks: one-off or repeating, with an optional checklist and time estimate.
 // Pushing a due date later is counted, so Alfred can ask "still want this?".
-import { addDays, isIsoDate } from '$lib/time';
-import { newId, nowIso, parseJson } from '../db';
+import { addDays, isIsoDate, todayIn } from '$lib/time';
+import { getSettings, newId, nowIso, parseJson } from '../db';
 import { indexStmt, unindexStmt } from '../search';
-import { cleanText, InvalidInput, patchStmt } from './util';
+import { assertLinked, cleanTags, cleanText, emptyToNull, InvalidInput, patchStmt } from './util';
 
 export type Repeat = 'daily' | 'weekdays' | 'weekly' | 'monthly';
 export type Subtask = { text: string; done: boolean };
@@ -52,10 +52,6 @@ export async function listOverdue(db: D1Database, today: string): Promise<Task[]
 	return (await db.prepare("SELECT * FROM tasks WHERE status != 'done' AND due_date < ? ORDER BY due_date, created_at").bind(today).all<Row>()).results.map(toTask);
 }
 
-export async function listTasksBetween(db: D1Database, from: string, to: string): Promise<Task[]> {
-	return (await db.prepare('SELECT * FROM tasks WHERE due_date BETWEEN ? AND ? ORDER BY due_date, created_at').bind(from, to).all<Row>()).results.map(toTask);
-}
-
 export async function getTask(db: D1Database, id: string): Promise<Task | null> {
 	const r = await db.prepare('SELECT * FROM tasks WHERE id = ?').bind(id).first<Row>();
 	return r ? toTask(r) : null;
@@ -85,10 +81,16 @@ type TaskInput = Partial<Pick<Task, 'title' | 'details' | 'priority' | 'due_date
 	tags?: string[];
 };
 
-function check(input: TaskInput, requireTitle: boolean): TaskInput {
+async function check(db: D1Database, input: TaskInput, requireTitle: boolean): Promise<TaskInput> {
+	input = { ...input, due_date: emptyToNull(input.due_date as string) };
 	const out: TaskInput = { ...input };
 	out.title = cleanText(input.title, 200, 'title', requireTitle);
 	out.details = cleanText(input.details, 4000, 'details');
+	if (input.project !== undefined && input.project !== null) out.project = cleanText(input.project, 80, 'project') || null;
+	if (input.tags !== undefined) out.tags = cleanTags(input.tags);
+	if (input.hold !== undefined) out.hold = input.hold ? 1 : 0;
+	if (input.sort !== undefined && !Number.isInteger(input.sort)) throw new InvalidInput('sort must be a whole number');
+	await assertLinked(db, 'goals', input.goal_id);
 	if (input.due_date !== undefined && input.due_date !== null && !isIsoDate(input.due_date)) throw new InvalidInput('due date must be a real date');
 	if (input.priority !== undefined && input.priority !== null && !['high', 'medium', 'low'].includes(input.priority)) throw new InvalidInput('bad priority');
 	if (input.status !== undefined && !['todo', 'doing', 'done'].includes(input.status)) throw new InvalidInput('bad status');
@@ -107,7 +109,7 @@ function check(input: TaskInput, requireTitle: boolean): TaskInput {
 
 /** A task added by hand, without the AI. */
 export async function createTask(db: D1Database, input: TaskInput, now: Date = new Date()): Promise<Task> {
-	const t = check(input, true);
+	const t = await check(db, input, true);
 	const id = newId();
 	const status = t.status ?? 'todo';
 	await db.batch([
@@ -136,23 +138,27 @@ export async function createTask(db: D1Database, input: TaskInput, now: Date = n
 	return (await getTask(db, id))!;
 }
 
+/** The value after this patch: the patched one when present, else the stored one. */
+const after = <K extends keyof Task>(p: Record<string, unknown>, before: Task, k: K): Task[K] => (p[k] !== undefined ? (p[k] as Task[K]) : before[k]);
+
 const EDITABLE = ['title', 'details', 'priority', 'due_date', 'status', 'project', 'goal_id', 'tags', 'sort', 'completed_at', 'hold', 'repeat', 'subtasks', 'estimate_min', 'postponed'] as const;
 
-export async function updateTask(db: D1Database, id: string, patch: TaskInput, now: Date = new Date(), today: string = now.toISOString().slice(0, 10)): Promise<Task | null> {
+export async function updateTask(db: D1Database, id: string, patch: TaskInput, now: Date = new Date(), today?: string): Promise<Task | null> {
 	const before = await getTask(db, id);
 	if (!before) return null;
-	const p: Record<string, unknown> = { ...check(patch, false) };
+	const p: Record<string, unknown> = { ...(await check(db, patch, false)) };
 	if (patch.status === 'done' && before.status !== 'done') p.completed_at = nowIso(now);
 	if (patch.status && patch.status !== 'done') p.completed_at = null;
-	if (patch.due_date !== undefined && before.due_date && (patch.due_date === null || patch.due_date > before.due_date)) p.postponed = before.postponed + 1;
+	if (p.due_date !== undefined && before.due_date && (p.due_date === null || (p.due_date as string) > before.due_date)) p.postponed = before.postponed + 1;
 	const stmt = patchStmt(db, 'tasks', id, p, EDITABLE);
 	if (stmt) {
 		const title = (p.title as string | undefined) ?? before.title;
 		const details = (p.details as string | undefined) ?? before.details;
-		const stmts = [stmt, ...indexStmt(db, 'task', id, title, details, (p.due_date as string | null | undefined) ?? before.due_date)];
-		const repeat = (p.repeat as Repeat | null | undefined) ?? before.repeat;
+		const stmts = [stmt, ...indexStmt(db, 'task', id, title, details, after(p, before, 'due_date'))];
+		// An explicit null in this patch stops the repeat: no next copy.
+		const repeat = p.repeat !== undefined ? (p.repeat as Repeat | null) : before.repeat;
 		if (patch.status === 'done' && before.status !== 'done' && repeat) {
-			const due = nextDue((p.due_date as string | null | undefined) ?? before.due_date, repeat, today);
+			const due = nextDue(p.due_date !== undefined ? (p.due_date as string | null) : before.due_date, repeat, today ?? todayIn((await getSettings(db)).timezone, now));
 			const exists = await db.prepare("SELECT 1 FROM tasks WHERE title = ? AND repeat = ? AND due_date = ? AND status != 'done'").bind(title, repeat, due).first();
 			if (!exists) {
 				const nid = newId();
@@ -162,7 +168,21 @@ export async function updateTask(db: D1Database, id: string, patch: TaskInput, n
 						.prepare(
 							'INSERT INTO tasks (id, title, details, priority, due_date, project, goal_id, tags, repeat, subtasks, estimate_min, source_capture_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
 						)
-						.bind(nid, title, details, before.priority, due, before.project, before.goal_id, before.tags, repeat, JSON.stringify(subtasks), before.estimate_min, before.source_capture_id, nowIso(now)),
+						.bind(
+								nid,
+								title,
+								details,
+								after(p, before, 'priority'),
+								due,
+								after(p, before, 'project'),
+								after(p, before, 'goal_id'),
+								p.tags !== undefined ? JSON.stringify(p.tags) : before.tags,
+								repeat,
+								JSON.stringify(subtasks),
+								after(p, before, 'estimate_min'),
+								before.source_capture_id,
+								nowIso(now)
+							),
 					...indexStmt(db, 'task', nid, title, details, due)
 				);
 			}

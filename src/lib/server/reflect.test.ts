@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AiRunner } from './ai';
 import { exportAll, writeBackup } from './backup';
 import { createCapture } from './captures';
-import { runHourly } from './cron';
+import { runHourly, runScheduled } from './cron';
 import { createTask, getTask } from './records/tasks';
 import { buildBriefing, lapseFollowUps, reflect, validateLearnings } from './reflect';
 import { testDb, testKv } from './testdb';
@@ -158,5 +158,48 @@ describe('backup and export', () => {
 		const keys = (await kv.list({ prefix: 'backup:' })).keys.map((k) => k.name);
 		expect(keys).toHaveLength(8);
 		expect(keys[0]).toBe('backup:2026-10-15');
+	});
+});
+
+describe('cron, every 15 minutes', () => {
+	const ticks = function* (fromIso: string, hours: number) {
+		for (let t = new Date(fromIso).getTime(), end = t + hours * 3_600_000; t < end; t += 15 * 60_000) yield new Date(t);
+	};
+	it('does the nightly work once a day in a half-hour timezone', async () => {
+		const db = testDb();
+		await db.prepare('INSERT OR IGNORE INTO settings (id) VALUES (1)').run();
+		await db.prepare("UPDATE settings SET timezone = 'Asia/Kolkata' WHERE id = 1").run();
+		const env = { DB: db, KV: testKv(), AI: fakeAi(goodLearnings) };
+		for (const now of ticks('2026-11-29T18:30:00Z', 24)) await runScheduled(env, now); // a whole IST day from 00:00
+		expect((await db.prepare('SELECT date FROM reflections').all()).results).toEqual([{ date: '2026-11-29' }]);
+		expect((await db.prepare("SELECT key FROM sent WHERE key LIKE 'nightly:%'").all()).results).toEqual([{ key: 'nightly:2026-11-30' }]);
+	});
+	it('still does the nightly work on a day the clocks skip 03:00 (Helsinki, spring)', async () => {
+		const db = testDb();
+		await db.prepare('INSERT OR IGNORE INTO settings (id) VALUES (1)').run();
+		await db.prepare("UPDATE settings SET timezone = 'Europe/Helsinki' WHERE id = 1").run();
+		const kv = testKv();
+		const env = { DB: db, KV: kv, AI: fakeAi(goodLearnings) };
+		// Sunday 2027-03-28: 03:00 EET jumps straight to 04:00 EEST.
+		for (const now of ticks('2027-03-27T22:00:00Z', 24)) await runScheduled(env, now);
+		expect(await db.prepare("SELECT date FROM reflections WHERE date = '2027-03-27'").first()).not.toBeNull();
+		expect((await kv.list({ prefix: 'backup:' })).keys).toHaveLength(1); // the Sunday backup
+	});
+	it('a failing nightly step never stops the hourly work', async () => {
+		const db = testDb();
+		const base = testKv();
+		const kv = { ...base, put: async (k: string, v: string) => (k.startsWith('backup:') ? Promise.reject(new Error('KV down')) : base.put(k, v)) } as KVNamespace;
+		const now = new Date('2026-11-28T19:00:00Z'); // Sunday 03:00 SGT: backup night
+		const { capture } = await createCapture(db, { client_id: 'c1-wait', raw_input: 'call mum', source: 'text' }, TZ, now);
+		await db.prepare("UPDATE captures SET status = 'waiting' WHERE id = ?").bind(capture.id).run();
+		await runHourly({ DB: db, KV: kv, AI: fakeAi({ summary: 'x', entry_type: 'other', items: [], clarifying_question: null }) }, now);
+		expect((await db.prepare('SELECT status FROM captures').first<{ status: string }>())!.status).toBe('filed');
+	});
+	it('forgets sent-reminder keys after two months', async () => {
+		const db = testDb();
+		await db.prepare("INSERT INTO sent (key, sent_at) VALUES ('morning:2026-09-01', '2026-09-01T00:00:00.000Z'), ('morning:2026-11-29', '2026-11-29T00:00:00.000Z')").run();
+		await runHourly({ DB: db, KV: testKv(), AI: fakeAi(goodLearnings) }, new Date('2026-11-29T19:00:00Z'));
+		const keys = (await db.prepare("SELECT key FROM sent WHERE key LIKE 'morning:%'").all<{ key: string }>()).results.map((r) => r.key);
+		expect(keys).toEqual(['morning:2026-11-29']);
 	});
 });

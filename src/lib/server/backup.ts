@@ -6,18 +6,20 @@ const TABLES = ['captures', 'journal', 'tasks', 'goals', 'goal_log', 'habits', '
 const KEEP = 8;
 
 export async function exportAll(db: D1Database): Promise<Record<string, unknown[]>> {
+	// One round trip for every table.
+	const results = await db.batch([...TABLES.map((t) => db.prepare(`SELECT * FROM ${t}`)), db.prepare('SELECT timezone, ai_model, created_at FROM settings')]);
 	const out: Record<string, unknown[]> = {};
-	for (const t of TABLES) out[t] = (await db.prepare(`SELECT * FROM ${t}`).all()).results;
-	out.settings = (await db.prepare('SELECT timezone, ai_model, created_at FROM settings').all()).results;
+	TABLES.forEach((t, i) => (out[t] = results[i].results ?? []));
+	out.settings = results[TABLES.length].results ?? [];
 	return out;
 }
 
-export async function writeBackup(env: { DB: D1Database; KV: KVNamespace }, now: Date = new Date()): Promise<string> {
-	const key = `backup:${now.toISOString().slice(0, 10)}`;
+/** `date` names the backup: the owner's local date (UTC when not given). */
+export async function writeBackup(env: { DB: D1Database; KV: KVNamespace }, now: Date = new Date(), date: string = now.toISOString().slice(0, 10)): Promise<string> {
+	const key = `backup:${date}`;
 	await env.KV.put(key, JSON.stringify({ exported_at: nowIso(now), ...(await exportAll(env.DB)) }));
 	const keys = (await env.KV.list({ prefix: 'backup:' })).keys.map((k) => k.name).sort();
-	for (const old of keys.slice(0, Math.max(0, keys.length - KEEP))) await env.KV.delete(old);
-	await env.DB.prepare('INSERT OR IGNORE INTO settings (id) VALUES (1)').run();
-	await env.DB.prepare('UPDATE settings SET last_backup_at = ? WHERE id = 1').bind(nowIso(now)).run();
+	await Promise.all(keys.slice(0, Math.max(0, keys.length - KEEP)).map((old) => env.KV.delete(old)));
+	await env.DB.batch([env.DB.prepare('INSERT OR IGNORE INTO settings (id) VALUES (1)'), env.DB.prepare('UPDATE settings SET last_backup_at = ? WHERE id = 1').bind(nowIso(now))]);
 	return key;
 }

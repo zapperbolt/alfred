@@ -59,20 +59,26 @@ sw.addEventListener('push', (event) => {
 			tag: msg.tag,
 			icon: '/icon-192.png',
 			badge: '/icon-192.png',
-			data: { url: msg.url && msg.url.startsWith('/') ? msg.url : '/' }
+			// Only a path on Alfred itself: "//other.site" would leave the app.
+			data: { url: typeof msg.url === 'string' && /^\/(?![/\\])/.test(msg.url) ? msg.url : '/' }
 		})
 	);
 });
 
 sw.addEventListener('notificationclick', (event) => {
 	event.notification.close();
-	const url = new URL((event.notification.data?.url as string) ?? '/', sw.location.origin).href;
+	const target = new URL((event.notification.data?.url as string) ?? '/', sw.location.origin);
+	const url = target.origin === sw.location.origin ? target.href : sw.location.origin + '/';
 	event.waitUntil(
-		sw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-			for (const c of list) {
-				if ('focus' in c) return (c as WindowClient).navigate(url).then((w) => w?.focus());
+		(async () => {
+			const list = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
+			const open = list.find((c): c is WindowClient => 'focus' in c && new URL(c.url).origin === sw.location.origin);
+			if (open) {
+				// navigate() rejects for a window this worker does not control yet: then open a fresh one.
+				const moved = await open.navigate(url).catch(() => null);
+				if (moved) return void (await moved.focus());
 			}
-			return sw.clients.openWindow(url);
-		})
+			await sw.clients.openWindow(url);
+		})()
 	);
 });

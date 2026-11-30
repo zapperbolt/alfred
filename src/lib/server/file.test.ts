@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AiRunner } from './ai';
 import { createCapture, getCapture, processCapture } from './captures';
-import { fileCapture, HoldLimitError, parsePerWeek } from './file';
+import { fileCapture, HoldLimitError } from './file';
 import { search } from './search';
 import { testDb, testKv } from './testdb';
 
@@ -129,20 +129,10 @@ describe('fileCapture', () => {
 	});
 });
 
-describe('parsePerWeek', () => {
-	it('reads the cadence as said', () => {
-		expect(parsePerWeek('4x per week')).toBe(4);
-		expect(parsePerWeek('3 times a week')).toBe(3);
-		expect(parsePerWeek('every day')).toBe(7);
-		expect(parsePerWeek('daily')).toBe(7);
-		expect(parsePerWeek('weekdays')).toBe(5);
-		expect(parsePerWeek('weekly')).toBe(1);
-		expect(parsePerWeek('twice a week')).toBe(2);
-		expect(parsePerWeek(null)).toBe(7);
-		expect(parsePerWeek('12 times a week')).toBe(7);
-		expect(parsePerWeek('three times a week')).toBe(3);
-		expect(parsePerWeek('like three times a week')).toBe(3);
-		expect(parsePerWeek('five days a week')).toBe(5);
-		expect(parsePerWeek('4 days per week')).toBe(4);
+describe('filing, dates', () => {
+	it('a check-in the AI dated in the future is logged for today', async () => {
+		const { db, id } = await setup();
+		await fileCapture(db, id, [item({ kind: 'habit_checkin', title: 'Gym', related_habit_id: 'h1', entry_date: '2026-12-05' })], TZ, NOW);
+		expect((await db.prepare('SELECT date FROM habit_log').first<{ date: string }>())!.date).toBe('2026-11-30');
 	});
 });

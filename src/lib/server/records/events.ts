@@ -3,7 +3,7 @@
 import { isIsoDate } from '$lib/time';
 import { newId, nowIso } from '../db';
 import { indexStmt, unindexStmt } from '../search';
-import { cleanText, InvalidInput, patchStmt } from './util';
+import { assertLinked, cleanText, emptyToNull, InvalidInput, patchStmt } from './util';
 
 export const EVENT_KINDS = ['event', 'deadline', 'birthday', 'anniversary', 'trip', 'exam'] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
@@ -71,18 +71,19 @@ export async function eventsBetween(db: D1Database, from: string, to: string): P
 type EventInput = Partial<Pick<Event, 'title' | 'details' | 'date' | 'time' | 'kind' | 'yearly' | 'person_id'>>;
 const COLUMNS = ['title', 'details', 'date', 'time', 'kind', 'yearly', 'person_id'] as const;
 
-function check(input: EventInput, isNew: boolean): Record<string, unknown> {
+async function check(db: D1Database, input: EventInput, isNew: boolean): Promise<Record<string, unknown>> {
+	input = { ...input, time: emptyToNull(input.time as string), person_id: emptyToNull(input.person_id as string) };
+	await assertLinked(db, 'people', input.person_id);
 	const out: Record<string, unknown> = { ...input, title: cleanText(input.title, 200, 'title', isNew), details: cleanText(input.details, 4000, 'details') };
 	if ((isNew || input.date !== undefined) && !isIsoDate(input.date)) throw new InvalidInput('pick a real date');
 	if (input.time != null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.time)) throw new InvalidInput('time must be HH:MM');
-	if (input.time === '') out.time = null;
 	if (input.kind !== undefined && !EVENT_KINDS.includes(input.kind)) throw new InvalidInput('bad kind');
 	if (input.yearly !== undefined) out.yearly = input.yearly ? 1 : 0;
 	return out;
 }
 
 export async function createEvent(db: D1Database, input: EventInput, now: Date = new Date(), sourceCaptureId: string | null = null): Promise<Event> {
-	const e = check(input, true);
+	const e = await check(db, input, true);
 	const id = newId();
 	const yearly = e.yearly ?? (e.kind === 'anniversary' || e.kind === 'birthday' ? 1 : 0);
 	await db.batch([
@@ -97,7 +98,7 @@ export async function createEvent(db: D1Database, input: EventInput, now: Date =
 export async function updateEvent(db: D1Database, id: string, patch: EventInput): Promise<Event | null> {
 	const before = await db.prepare('SELECT * FROM events WHERE id = ?').bind(id).first<Event>();
 	if (!before) return null;
-	const p = check(patch, false);
+	const p = await check(db, patch, false);
 	const stmt = patchStmt(db, 'events', id, p, COLUMNS);
 	if (stmt) await db.batch([stmt, ...indexStmt(db, 'event', id, (p.title as string) ?? before.title, (p.details as string) ?? before.details, (p.date as string) ?? before.date)]);
 	return db.prepare('SELECT * FROM events WHERE id = ?').bind(id).first<Event>();

@@ -1,5 +1,6 @@
 // Shared database helpers. Every server module takes the D1 binding as an
 // argument so tests can pass an in-memory database.
+import { todayIn } from '$lib/time';
 
 export function newId(): string {
 	return crypto.randomUUID();
@@ -29,11 +30,19 @@ export type Kind = (typeof KINDS)[number];
 
 const SETTINGS_COLUMNS = ['timezone', 'passcode_hash', 'passcode_salt', 'ai_model', 'session_epoch', 'last_backup_at', 'last_capture_at', 'honest', 'morning_hour', 'evening_hour', 'day_hours'] as const;
 
-/** The single settings row, created on first use. */
+const SELECT_SETTINGS = `SELECT ${SETTINGS_COLUMNS.join(', ')} FROM settings WHERE id = 1`;
+
+/** The single settings row, created on first use. One read on every request after that. */
 export async function getSettings(db: D1Database): Promise<Settings> {
+	const row = await db.prepare(SELECT_SETTINGS).first<Settings>();
+	if (row) return row;
 	await db.prepare('INSERT OR IGNORE INTO settings (id) VALUES (1)').run();
-	const row = await db.prepare(`SELECT ${SETTINGS_COLUMNS.join(', ')} FROM settings WHERE id = 1`).first<Settings>();
-	return row!;
+	return (await db.prepare(SELECT_SETTINGS).first<Settings>())!;
+}
+
+/** Today in the owner's timezone. */
+export async function ownerToday(db: D1Database, now: Date = new Date()): Promise<string> {
+	return todayIn((await getSettings(db)).timezone, now);
 }
 
 export async function updateSettings(db: D1Database, patch: Partial<Settings>): Promise<void> {

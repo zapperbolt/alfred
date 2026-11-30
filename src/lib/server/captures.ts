@@ -182,19 +182,28 @@ export async function processCapture(env: ProcessEnv, id: string, now: Date = ne
 export async function answerCapture(env: ProcessEnv, id: string, answer: string, now: Date = new Date()): Promise<Capture> {
 	const c = await getCapture(env.DB, id);
 	if (!c) throw new Error('No such capture');
-	const answers = [...c.answers, answer.trim().slice(0, 500)];
-	await env.DB.prepare("UPDATE captures SET answers = ?, status = 'processing' WHERE id = ?").bind(JSON.stringify(answers), id).run();
+	// Only a capture asking a question takes an answer: re-sorting a filed one would offer its chips again.
+	if (c.status !== 'question') return c;
+	const answers = [...c.answers, answer.trim().slice(0, 500)].slice(-5);
+	const claim = await env.DB.prepare("UPDATE captures SET answers = ?, status = 'processing' WHERE id = ? AND status = 'question'").bind(JSON.stringify(answers), id).run();
+	if (claim.meta.changes !== 1) return (await getCapture(env.DB, id))!;
 	return processCapture(env, id, now);
 }
 
+/** Sorts a failed or waiting capture again; anything else is returned as it is. */
 export async function retryCapture(env: ProcessEnv, id: string, now: Date = new Date()): Promise<Capture> {
-	await env.DB.prepare("UPDATE captures SET status = 'processing', error = NULL WHERE id = ? AND status IN ('failed', 'waiting')").bind(id).run();
+	const claim = await env.DB.prepare("UPDATE captures SET status = 'processing', error = NULL WHERE id = ? AND status IN ('failed', 'waiting')").bind(id).run();
+	if (claim.meta.changes !== 1) {
+		const c = await getCapture(env.DB, id);
+		if (!c) throw new Error('No such capture');
+		return c;
+	}
 	return processCapture(env, id, now);
 }
 
 /** Dismisses what Alfred noticed. The journal page is the owner's and stays. */
 export async function discardCapture(db: D1Database, id: string): Promise<Capture> {
-	await db.prepare("UPDATE captures SET status = 'discarded' WHERE id = ? AND status != 'filed'").bind(id).run();
+	await db.prepare("UPDATE captures SET status = 'discarded' WHERE id = ? AND status NOT IN ('filed', 'filing')").bind(id).run();
 	return (await getCapture(db, id))!;
 }
 

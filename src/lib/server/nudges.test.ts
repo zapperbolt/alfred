@@ -94,3 +94,28 @@ describe('nudges', () => {
 		for (const n of await nudges(db, TZ, MORNING, false)) expect(n.href).toMatch(/^\//);
 	});
 });
+
+describe('nudges, more', () => {
+	it('a birthday stored both on the person and as an event nudges once', async () => {
+		const db = testDb();
+		const p = await createPerson(db, { name: 'Priya', birthday: '2001-12-01' }, OLD);
+		await createEvent(db, { title: "Priya's birthday", date: '2001-12-01', kind: 'birthday', person_id: p.id }, OLD);
+		expect((await keys(db)).filter((k) => k === `birthday:${p.id}`)).toHaveLength(1);
+	});
+	it('a goal moved by a reading, a finished task or a linked habit is not nudged', async () => {
+		const db = testDb();
+		const [byLog, byTask, byHabit, still] = await Promise.all(['Save', 'Ship', 'Abs', 'Stuck'].map((title) => createGoal(db, { title, target_value: 10 }, OLD)));
+		await db.prepare("INSERT INTO goal_log (id, goal_id, date, value, created_at) VALUES ('l', ?, '2026-11-28', 3, 'x')").bind(byLog.id).run();
+		const t = await createTask(db, { title: 'Ship it', goal_id: byTask.id }, OLD);
+		await updateTask(db, t.id, { status: 'done' }, new Date('2026-11-29T02:00:00Z'));
+		const h = await createHabit(db, { name: 'Core', schedule: 'daily', goal_id: byHabit.id }, OLD);
+		await db.prepare("INSERT INTO habit_log (id, habit_id, date, created_at) VALUES ('hl', ?, '2026-11-29', 'x')").bind(h.id).run();
+		const goalKeys = (await keys(db)).filter((k) => k.startsWith('goal:'));
+		expect(goalKeys).toEqual([`goal:${still.id}`]);
+	});
+	it('a morning check-in ignores a priority that is not a real task id', async () => {
+		const db = testDb();
+		await saveMorning(db, '2026-11-30', { priorities: [{ task_id: { evil: 1 } as never }, { title: 'Read' }], obstacle: '', energy: null }, MORNING);
+		expect((await getDay(db, '2026-11-30'))!.priorities.map((p) => p.title)).toEqual(['Read']);
+	});
+});

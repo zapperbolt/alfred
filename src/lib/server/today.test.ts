@@ -37,7 +37,7 @@ describe('loadToday', () => {
 		await createTask(db, { title: 'later', due_date: '2026-12-09' }, now);
 		await db.prepare("INSERT INTO notes (id, title, pinned, created_at) VALUES ('n1', 'pinned', 1, 'x'), ('n2', 'loose', 0, 'x')").run();
 		const t = await loadToday(db, TZ, now);
-		expect(t.tasks.map((x) => x.id)).toEqual((await listTasks(db, 'today', '2026-11-30')).map((x) => x.id));
+		expect([...t.overdue, ...t.openToday].map((x) => x.id).sort()).toEqual((await listTasks(db, 'today', '2026-11-30')).map((x) => x.id).sort());
 		expect(t.important.map((n) => n.title)).toEqual(['pinned']);
 	});
 	it('"Alfred noticed" counts what waits for a tap in the last 48 hours', async () => {
@@ -59,7 +59,7 @@ describe('loadToday', () => {
 		await createTask(db, { title: 'today', due_date: '2026-11-30' }, now);
 		const t = await loadToday(db, TZ, now);
 		expect(t.welcomeBack).toBe(true);
-		expect(t.tasks.map((x) => x.title)).toEqual(['today']);
+		expect(t.openToday.map((x) => x.title)).toEqual(['today']);
 		expect(t.overdueCount).toBe(1);
 	});
 	it('just after midnight the evening prompt stays, but habits and ticks are for the new day', async () => {
@@ -71,7 +71,7 @@ describe('loadToday', () => {
 		expect(t.mode).toBe('evening');
 		expect(t.date).toBe('2026-11-30');
 		expect(t.today).toBe('2026-12-01');
-		expect(t.habits[0].doneToday).toBe(false); // yesterday's tick is not today's
+		expect(t.habitsToday[0].doneToday).toBe(false); // yesterday's tick is not today's
 	});
 	it('morning overview: habits still to do this week, and last night’s "do differently"', async () => {
 		const db = testDb();
@@ -80,7 +80,7 @@ describe('loadToday', () => {
 		await db.prepare("INSERT INTO habit_log (id, habit_id, date, created_at) VALUES ('l1', 'g', '2026-11-30', 'x'), ('l2', 'r', '2026-11-30', 'x')").run();
 		await saveCheckin(db, { date: '2026-11-30', answers: { day: 'ok', differently: 'sleep before midnight' } }, TZ, at('2026-11-30T22:00:00'));
 		const t = await loadToday(db, TZ, at('2026-12-01T08:00:00'));
-		expect(t.overview!.habitsToGo).toEqual([{ id: 'g', name: 'Gym', left: 2 }]);
+		expect(t.overview).not.toHaveProperty('habitsToGo'); // never shown: dropped from the payload
 		expect(t.overview!.fromLastNight?.text).toBe('sleep before midnight');
 		expect((await loadToday(db, TZ, at('2026-12-01T13:00:00'))).overview).toBeNull();
 	});

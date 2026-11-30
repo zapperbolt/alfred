@@ -8,7 +8,7 @@ export const POST: RequestHandler = async ({ params, platform, request }) => {
 	const create = RECORDS[params.kind].create;
 	if (!create) throw error(405, 'Journal pages come from captures.');
 	const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-	if (!body) throw error(400, 'Bad request');
+	if (!body || typeof body !== 'object' || Array.isArray(body)) throw error(400, 'Bad request');
 	try {
 		return json(await create(platform!.env.DB, body), { status: 201 });
 	} catch (e) {

@@ -2,7 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { getSettings } from '$lib/server/db';
 import { InvalidInput } from '$lib/server/records/util';
 import { answerFollowUp, answerOneThing, saveGoodThing, saveIntention, setMood, startFresh, undoStartFresh, type FreshUndo } from '$lib/server/rituals';
-import { todayIn } from '$lib/time';
+import { isIsoDate, todayIn } from '$lib/time';
 import type { RequestHandler } from './$types';
 
 /** The small, skippable ritual actions on Today. */
@@ -34,9 +34,13 @@ export const POST: RequestHandler = async ({ platform, request }) => {
 				return json(await saveGoodThing(db, text, timezone));
 			case 'start-fresh':
 				return json({ undo: await startFresh(db, today) });
-			case 'undo-fresh':
-				await undoStartFresh(db, Array.isArray(b.undo) ? (b.undo as FreshUndo) : []);
+			case 'undo-fresh': {
+				const undo = Array.isArray(b.undo) ? (b.undo as unknown[]).slice(0, 500) : [];
+				const ok = (u: unknown): u is FreshUndo[number] => !!u && typeof u === 'object' && typeof (u as { id?: unknown }).id === 'string' && isIsoDate((u as { due_date?: unknown }).due_date);
+				if (!undo.every(ok)) throw new InvalidInput('Bad undo');
+				await undoStartFresh(db, undo);
 				return json({ ok: true });
+			}
 			default:
 				throw error(404, 'Not found');
 		}

@@ -63,3 +63,49 @@ describe('reminders', () => {
 		expect(await run(db, at('2026-11-30T21:05'))).toEqual([]);
 	});
 });
+
+describe('reminders, edge cases', () => {
+	const setTz = (db: D1Database, tz: string, extra = '') => db.prepare(`UPDATE settings SET timezone = ?${extra} WHERE id = 1`).bind(tz).run();
+	it('an evening hour before 18:00 still skips a check-in that is already done', async () => {
+		const db = testDb();
+		await db.prepare('INSERT OR IGNORE INTO settings (id) VALUES (1)').run();
+		await db.prepare('UPDATE settings SET evening_hour = 17').run();
+		await saveCheckin(db, { date: '2026-11-30', answers: { day: 'fine' } }, TZ, at('2026-11-30T16:30'));
+		expect(await run(db, at('2026-11-30T17:05'))).toEqual([]);
+	});
+	it('reminds of an event just after midnight from the evening before', async () => {
+		const db = testDb();
+		await createEvent(db, { title: 'Flight', date: '2026-12-01', time: '00:30' });
+		const [m] = await run(db, at('2026-11-30T23:45'));
+		expect(m?.body).toContain('Flight at 00:30');
+		expect(await run(db, at('2026-12-01T00:00'))).toEqual([]);
+	});
+	it('one failing reminder never stops the others', async () => {
+		const db = testDb();
+		await createEvent(db, { title: 'Dentist', date: '2026-11-30', time: '07:30' });
+		const sent: PushMessage[] = [];
+		await runReminders(db, at('2026-11-30T07:05'), async (m) => {
+			if (m.tag === 'morning') throw new Error('push service down');
+			sent.push(m);
+		});
+		expect(sent.map((m) => m.title)).toEqual(['Dentist']);
+	});
+	it('works in a half-hour timezone: the morning overview at 07:00 India time', async () => {
+		const db = testDb();
+		await db.prepare('INSERT OR IGNORE INTO settings (id) VALUES (1)').run();
+		await setTz(db, 'Asia/Kolkata');
+		expect(await run(db, new Date('2026-11-30T01:15:00Z'))).toEqual([]); // 06:45 IST
+		expect((await run(db, new Date('2026-11-30T01:30:00Z')))[0]?.title).toBe('Good morning'); // 07:00 IST
+		expect(await run(db, new Date('2026-11-30T01:45:00Z'))).toEqual([]);
+	});
+	it('a nudge already sent this week is not used up when the day has had its nudge', async () => {
+		const db = testDb();
+		const old = new Date('2026-11-01T00:00:00Z');
+		const t = await createTask(db, { title: 'Call bank', due_date: '2026-11-20' }, old);
+		for (const d of ['2026-11-21', '2026-11-22', '2026-11-23']) await updateTask(db, t.id, { due_date: d });
+		await db.prepare("INSERT INTO sent (key, sent_at) VALUES ('nudge-day:2026-11-30', 'x')").run();
+		expect(await run(db, at('2026-11-30T13:05'))).toEqual([]);
+		// Tomorrow the same nudge can still go out: it was never sent.
+		expect(await run(db, at('2026-12-01T13:05'))).toHaveLength(1);
+	});
+});

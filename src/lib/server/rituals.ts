@@ -2,11 +2,10 @@
 // None of this uses AI: it is the owner's words and simple counts.
 import { checkinBlocks } from '$lib/checkin-questions';
 import { weekQuestionFor } from '$lib/prompts';
-import { addDays, localWeekday, todayIn, weekStart } from '$lib/time';
+import { addDays, localWeekday, startOfDayUtc, todayIn, weekStart } from '$lib/time';
 import { mechanicalClean, titleFrom } from './clean';
 import { newId, nowIso, parseJson } from './db';
 import type { JournalRow } from './captures';
-import { habitWeek } from './records/habits';
 import { updateJournalFields } from './records/journal';
 import type { Task } from './records/tasks';
 import { indexStmt } from './search';
@@ -124,7 +123,7 @@ export function reviewWeek(today: string): string {
 }
 
 /** "Your week in your own words" (D18): counts and quotes, no AI. */
-export async function weekInWords(db: D1Database, today: string): Promise<WeekInWords> {
+export async function weekInWords(db: D1Database, today: string, tz = 'UTC'): Promise<WeekInWords> {
 	const from = reviewWeek(today);
 	const to = addDays(from, 6);
 	const entries = (
@@ -151,16 +150,23 @@ export async function weekInWords(db: D1Database, today: string): Promise<WeekIn
 	}
 	quotes.sort((a, b) => a.date.localeCompare(b.date));
 
-	const habitRows = (await db.prepare('SELECT id, name FROM habits WHERE active = 1 ORDER BY created_at').all<{ id: string; name: string }>()).results;
-	const habits = await Promise.all(habitRows.map(async (h) => ({ name: h.name, ...(await habitWeek(db, h.id, from)) })));
-	const done = (await db
-		.prepare("SELECT * FROM tasks WHERE follow_up IN ('done', 'let_go') AND substr(follow_up_at, 1, 10) BETWEEN ? AND ?")
-		.bind(from, addDays(to, 1))
-		.all<Task>()).results;
+	// One query for every habit's week, and follow-ups answered inside the owner's own week.
+	const [habitRows, done] = await Promise.all([
+		db
+			.prepare(
+				"SELECT h.name, h.target_per_week AS target, (SELECT COUNT(*) FROM habit_log l WHERE l.habit_id = h.id AND l.date BETWEEN ? AND ?) AS done FROM habits h WHERE h.active = 1 ORDER BY h.created_at"
+			)
+			.bind(from, to)
+			.all<{ name: string; target: number; done: number }>(),
+		db
+			.prepare("SELECT * FROM tasks WHERE follow_up IN ('done', 'let_go') AND follow_up_at >= ? AND follow_up_at < ?")
+			.bind(startOfDayUtc(from, tz), startOfDayUtc(addDays(to, 1), tz))
+			.all<Task>()
+	]).then(([h, t]) => [h.results, t.results] as const);
 	return {
 		from,
 		to,
-		habits: habits.map((h) => ({ name: h.name, done: h.done, target: h.target })),
+		habits: habitRows.map((h) => ({ name: h.name, done: h.done, target: h.target })),
 		quotes,
 		kept: done.filter((t) => t.follow_up === 'done'),
 		letGo: done.filter((t) => t.follow_up === 'let_go'),

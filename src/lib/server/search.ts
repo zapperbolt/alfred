@@ -3,7 +3,7 @@
 
 export type SearchKind = 'capture' | 'task' | 'goal' | 'habit' | 'journal' | 'note' | 'person' | 'event';
 
-export type SearchHit = { kind: SearchKind; ref_id: string; title: string; snippet: string; date: string | null };
+export type SearchHit = { rowid: number; kind: SearchKind; ref_id: string; title: string; snippet: string; date: string | null };
 
 /** Replaces any existing index entry for this record. */
 export function indexStmt(
@@ -40,7 +40,7 @@ export async function search(db: D1Database, query: string, limit = 20): Promise
 	try {
 		const rows = await db
 			.prepare(
-				`SELECT kind, ref_id, title, snippet(search, 3, '', '', '…', 12) AS snippet, date
+				`SELECT rowid, kind, ref_id, title, snippet(search, 3, '', '', '…', 12) AS snippet, date
 				 FROM search WHERE search MATCH ? ORDER BY rank LIMIT ?`
 			)
 			.bind(q, limit)

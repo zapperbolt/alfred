@@ -2,11 +2,11 @@
 // progress number only when it is measurable (save $2000, weigh 72 kg); a goal
 // like "see abs" shows its milestones and how consistent its habits have been.
 import { isIsoDate } from '$lib/time';
-import { newId, nowIso, parseJson } from '../db';
+import { newId, nowIso, ownerToday, parseJson } from '../db';
 import { indexStmt, unindexStmt } from '../search';
 import { listHabits } from './habits';
 import type { Task } from './tasks';
-import { cleanText, InvalidInput, patchStmt } from './util';
+import { assertLinked, cleanText, emptyToNull, InvalidInput, patchStmt } from './util';
 
 export type Milestone = { text: string; done: boolean; done_at?: string };
 export type Goal = {
@@ -57,21 +57,25 @@ export async function listGoals(db: D1Database) {
 	return rows.map(toGoal).map((g) => summarise(g, all.filter((l) => l.goal_id === g.id)));
 }
 
-export async function getGoal(db: D1Database, id: string, today: string = new Date().toISOString().slice(0, 10)) {
+/** One goal with its readings, tasks and linked habits. `today` defaults to the owner's today. */
+export async function getGoal(db: D1Database, id: string, today?: string) {
 	const r = await db.prepare('SELECT * FROM goals WHERE id = ?').bind(id).first<Row>();
 	if (!r) return null;
 	const goal = toGoal(r);
-	const log = await readings(db, id);
-	const tasks = (await db.prepare('SELECT * FROM tasks WHERE goal_id = ? ORDER BY status, created_at').bind(id).all<Task>()).results;
-	const habits = (await listHabits(db, today, true))
-		.filter((h) => h.goal_id === id)
-		.map((h) => ({ id: h.id, name: h.name, schedule: h.schedule, target_per_week: h.target_per_week, active: h.active, consistency: h.consistency, doneToday: h.doneToday }));
-	return { ...summarise(goal, log), log, tasks, habits };
+	const day = today ?? (await ownerToday(db));
+	const [log, tasks, linked] = await Promise.all([
+		readings(db, id),
+		db.prepare('SELECT * FROM tasks WHERE goal_id = ? ORDER BY status, created_at').bind(id).all<Task>(),
+		listHabits(db, day, true, { goalId: id })
+	]);
+	const habits = linked.map((h) => ({ id: h.id, name: h.name, schedule: h.schedule, target_per_week: h.target_per_week, active: h.active, consistency: h.consistency, doneToday: h.doneToday }));
+	return { ...summarise(goal, log), log, tasks: tasks.results, habits };
 }
 
 export async function logGoalValue(db: D1Database, goalId: string, date: string, value: number, note?: string | null, now: Date = new Date()): Promise<void> {
 	if (!isIsoDate(date)) throw new InvalidInput('bad date');
 	if (typeof value !== 'number' || !Number.isFinite(value)) throw new InvalidInput('a reading must be a number');
+	await assertLinked(db, 'goals', goalId);
 	await db
 		.prepare('INSERT INTO goal_log (id, goal_id, date, value, note, created_at) VALUES (?, ?, ?, ?, ?, ?)')
 		.bind(newId(), goalId, date, value, cleanText(note ?? '', 300, 'note') || null, nowIso(now))
@@ -92,6 +96,7 @@ const num = (v: unknown, field: string) => {
 };
 
 function check(input: GoalInput, requireTitle: boolean, before: Goal | null, now: Date): Record<string, unknown> {
+	input = { ...input, target_date: emptyToNull(input.target_date as string) };
 	const out: Record<string, unknown> = {
 		...input,
 		title: cleanText(input.title, 200, 'title', requireTitle),
