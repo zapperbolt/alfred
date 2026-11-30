@@ -8,3 +8,13 @@ export const CHECKIN_QUESTIONS: { id: string; text: string; hint: string; option
 	{ id: 'grateful', text: 'What are you grateful for?', hint: 'A person, a moment, a thing.' },
 	{ id: 'else', text: 'Anything else on your mind?', hint: 'Let it out, or leave it.', optional: true }
 ];
+
+const QUESTION_TEXTS = new Set(CHECKIN_QUESTIONS.map((q) => q.text));
+
+/** A check-in page as question headings and the owner's answers, for display. */
+export function checkinBlocks(body: string): { question: string | null; text: string }[] {
+	return body.split(/\n\s*\n/).map((block) => {
+		const [first, ...rest] = block.split('\n');
+		return QUESTION_TEXTS.has(first.trim()) ? { question: first.trim(), text: rest.join('\n').trim() } : { question: null, text: block.trim() };
+	});
+}

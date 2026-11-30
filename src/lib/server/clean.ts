@@ -125,7 +125,14 @@ export function mechanicalClean(raw: string): string {
 	return raw
 		.replace(/\r\n?/g, '\n')
 		.split(/\n\s*\n/)
-		.map((p) => cleanParagraph(p))
+		// Single line breaks are the owner's too (and keep check-in questions above their answers).
+		.map((p) =>
+			p
+				.split('\n')
+				.map((line) => cleanParagraph(line))
+				.filter(Boolean)
+				.join('\n')
+		)
 		.filter(Boolean)
 		.join('\n\n');
 }

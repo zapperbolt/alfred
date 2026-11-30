@@ -3,6 +3,7 @@
 	// changed words faintly underlined, and never a text swap mid-read.
 	import type { JournalRow } from '$lib/client/api';
 	import { underlinePieces } from '$lib/underline';
+	import { checkinBlocks } from '$lib/checkin-questions';
 
 	let { journal, raw, live = false }: { journal: JournalRow; raw: string; live?: boolean } = $props();
 
@@ -31,20 +32,31 @@
 	});
 	// "As said" is always there when the page differs from what was said, edited by the owner or not (D4).
 	const tidied = $derived(raw.trim() !== journal.body.trim());
+	// An evening check-in reads as questions with the owner's answers under them.
+	const blocks = $derived((journal.tags ?? '').includes('"checkin"') ? checkinBlocks(shownBody ?? journal.body) : null);
 </script>
 
-<article class="space-y-3">
-	<p class="prose-page">
+<article class="flex flex-col gap-4">
+	{#if blocks && !asSaid}
+		{#each blocks as b, i (i)}
+			<div class="flex flex-col gap-1">
+				{#if b.question}<p class="text-xs font-semibold text-muted">{b.question}</p>{/if}
+				<p class="prose-page">{b.text}</p>
+			</div>
+		{/each}
+	{:else}
+		<p class="prose-page">
 		{#if asSaid}{raw}{:else}{#each pieces as p, i (i)}{#if p.changed}<span class="underline decoration-faint decoration-dotted underline-offset-4">{p.text}</span>{:else}{p.text}{/if}{/each}{/if}
-	</p>
-	<div class="flex items-center gap-3 text-xs text-muted">
+		</p>
+	{/if}
+	<div class="-my-2 flex items-center gap-3 text-xs text-muted">
 		{#if tidied || asSaid}
-			<button type="button" class="min-h-0 underline-offset-2 hover:underline" onclick={() => (asSaid = !asSaid)}>
+			<button type="button" class="btn-text -ml-1 text-xs" onclick={() => (asSaid = !asSaid)}>
 				{asSaid ? 'Show tidied' : 'As said'}
 			</button>
 		{/if}
 		{#if tidiedSince}
-			<button type="button" class="min-h-0 text-accent" onclick={() => (shownBody = journal.body)}>Tidied · view</button>
+			<button type="button" class="btn-text accent text-xs" onclick={() => (shownBody = journal.body)}>Tidied · view</button>
 		{/if}
 		{#if journal.clean_method === 'owner'}<span>Edited by you</span>{/if}
 	</div>

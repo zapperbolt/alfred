@@ -18,6 +18,9 @@ describe('mechanicalClean (senate D2)', () => {
 	it("i'm and i've become I'm and I've", () => {
 		expect(mechanicalClean("i'm tired and i've had enough")).toBe("I'm tired and I've had enough.");
 	});
+	it('keeps single line breaks (check-in questions stay above their answers)', () => {
+		expect(mechanicalClean('How did today go?\nlong but ok\n\nWhat went well?\nran 5k')).toBe('How did today go?\nLong but ok.\n\nWhat went well?\nRan 5k.');
+	});
 	it('leaves an entry that already ends in punctuation alone', () => {
 		expect(mechanicalClean('Done?')).toBe('Done?');
 	});

@@ -87,4 +87,13 @@ describe('your week in your own words', () => {
 		}
 		expect(WEEK_QUESTIONS).toContain(w.question);
 	});
+	it('never quotes Alfred’s own check-in questions as the owner’s words', async () => {
+		const db = testDb();
+		await db
+			.prepare("INSERT INTO journal (id, date, title, body, type, tags, created_at) VALUES ('c', '2026-11-28', 't', ?, 'reflection', '[\"checkin\"]', '2026-11-28T10:00:00Z')")
+			.bind('What are you grateful for?\nSlow mornings with my mum.')
+			.run();
+		const w = await weekInWords(db, '2026-11-30');
+		expect(w.quotes.map((q) => q.text)).toEqual(['Slow mornings with my mum.']);
+	});
 });

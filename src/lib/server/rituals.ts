@@ -1,5 +1,6 @@
 // The daily ritual and the gentle follow-ups (senate D14, D15, D17, D18).
 // None of this uses AI: it is the owner's words and simple counts.
+import { checkinBlocks } from '$lib/checkin-questions';
 import { weekQuestionFor } from '$lib/prompts';
 import { addDays, localWeekday, todayIn, weekStart } from '$lib/time';
 import { mechanicalClean, titleFrom } from './clean';
@@ -133,8 +134,9 @@ export async function weekInWords(db: D1Database, today: string): Promise<WeekIn
 			.all<{ id: string; date: string; body: string; type: string }>()
 	).results;
 	const sentences = entries.flatMap((e) =>
-		e.body
-			.split(/(?<=[.!?])\s+/)
+		checkinBlocks(e.body)
+			// Only the owner's words: never the check-in questions Alfred asked.
+			.flatMap((b) => b.text.split(/(?<=[.!?])\s+/))
 			.map((s) => s.trim())
 			.filter((s) => s.split(/\s+/).length >= 4)
 			.map((text) => ({ text, journal_id: e.id, date: e.date, rank: (['win', 'struggle'].includes(e.type) ? 1000 : 0) + text.length }))

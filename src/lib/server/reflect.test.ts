@@ -51,6 +51,18 @@ describe('reflect', () => {
 		expect(r.learnings).toContain('"I finally ran without stopping" [journal:j1]');
 		expect(r.learnings).toContain('What helped you keep going?');
 	});
+	it('never quotes a check-in question back as the owner’s words', async () => {
+		const db = testDb();
+		await db
+			.prepare("INSERT INTO journal (id, date, title, body, tags, created_at) VALUES ('j1', '2026-11-29', 't', ?, '[\"checkin\"]', '2026-11-29T05:00:00Z')")
+			.bind('What would you do differently tomorrow?\nSleep before midnight.')
+			.run();
+		const ai = fakeAi({ items: [{ quote: 'What would you do differently tomorrow', source_id: 'j1', question: 'Why?' }, { quote: 'Sleep before midnight', source_id: 'j1', question: 'What gets in the way?' }] });
+		await reflect({ DB: db, KV: testKv(), AI: ai }, '2026-11-29', TZ, new Date('2026-11-29T19:00:00Z'));
+		const r = (await db.prepare("SELECT learnings FROM reflections WHERE date = '2026-11-29'").first<{ learnings: string }>())!;
+		expect(r.learnings).not.toContain('differently tomorrow');
+		expect(r.learnings).toContain('"Sleep before midnight"');
+	});
 	it('an empty day: no AI, a briefing listing what is due', async () => {
 		const db = testDb();
 		await createTask(db, { title: 'Dentist', due_date: '2026-11-30' });

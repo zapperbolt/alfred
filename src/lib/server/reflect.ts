@@ -1,6 +1,7 @@
 // The nightly reflection (senate D16): learnings that quote the owner's own
 // words back, every quote checked in code, and a morning briefing built in code
 // that never lists slips.
+import { checkinBlocks } from '$lib/checkin-questions';
 import { addDays, todayIn, weekdayName } from '$lib/time';
 import { DEFAULT_CHAT_MODEL, runJson, type AiRunner } from './ai';
 import { getSettings, nowIso } from './db';
@@ -99,9 +100,11 @@ export async function reflect(env: ReflectEnv, date: string, tz: string, now: Da
 		await save('', null);
 		return 'paused';
 	}
-	const sources = pages.map((p) => ({ id: p.id, text: p.body }));
+	// Quotes may only come from the owner's words, never from check-in questions Alfred asked.
+	const ownWords = (text: string) => checkinBlocks(text).map((b) => b.text).join('\n\n');
+	const sources = pages.map((p) => ({ id: p.id, text: ownWords(p.body) }));
 	const raws = (await db.prepare('SELECT j.id, c.raw_input FROM journal j JOIN captures c ON c.id = j.source_capture_id WHERE j.date = ?').bind(date).all<{ id: string; raw_input: string }>()).results;
-	for (const r of raws) sources.push({ id: r.id, text: r.raw_input });
+	for (const r of raws) sources.push({ id: r.id, text: ownWords(r.raw_input) });
 	const day = pages.map((p) => `[${p.id}]\n${p.body.slice(0, 2500)}`.replace(/<<<DAY|DAY>>>/g, '')).join('\n\n');
 	const model = (await getSettings(db)).ai_model ?? DEFAULT_CHAT_MODEL;
 	const r = await runJson(env.AI, env.KV, model, SYSTEM, `<<<DAY\n${day}\nDAY>>>`, SCHEMA, (v) => validateLearnings(v, sources), { now, use: 'extra', retry: false, maxTokens: 500 });
