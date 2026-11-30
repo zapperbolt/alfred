@@ -20,7 +20,7 @@
 	}
 </script>
 
-<section class="space-y-4">
+<section class="card flex flex-col gap-4">
 	<h2 class="serif text-2xl">Welcome back.</h2>
 	<p class="text-muted">There's nothing to catch up on. Start wherever you are.</p>
 	{#if lastPage}
@@ -30,9 +30,9 @@
 		</a>
 	{/if}
 	{#if undo}
-		<p class="text-sm text-muted">Fresh start. Old dates are cleared. <button type="button" class="min-h-0 text-accent" onclick={undoFresh}>Undo</button></p>
+		<p class="text-sm text-muted">Fresh start. Old dates are cleared. <button type="button" class="btn-text accent" onclick={undoFresh}>Undo</button></p>
 	{:else if overdueCount}
-		<button type="button" class="btn-ghost" disabled={busy} onclick={fresh}>Start fresh</button>
+		<button type="button" class="btn-ghost self-start" disabled={busy} onclick={fresh}>Start fresh</button>
 		<p class="text-xs text-muted">Clears the dates on {overdueCount} old {overdueCount === 1 ? 'task' : 'tasks'}. They stay in your list.</p>
 	{/if}
 </section>

@@ -6,7 +6,7 @@
 	const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long' });
 </script>
 
-<section class="card space-y-4 p-5">
+<section class="card flex flex-col gap-4">
 	<h2 class="text-xl">Your week in your own words</h2>
 	{#if week.quotes.length}
 		<ul class="space-y-3">

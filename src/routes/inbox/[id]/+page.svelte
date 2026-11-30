@@ -2,6 +2,8 @@
 	import { invalidateAll } from '$app/navigation';
 	import { api } from '$lib/client/api';
 	import NoticedChips from '$lib/components/NoticedChips.svelte';
+	import PageHeader from '$lib/components/ui/PageHeader.svelte';
+	import Section from '$lib/components/ui/Section.svelte';
 
 	let { data } = $props();
 	// The latest copy after an action on this page; the server's copy otherwise.
@@ -25,38 +27,32 @@
 
 <svelte:head><title>Inbox · Alfred</title></svelte:head>
 
-<main class="mx-auto max-w-xl space-y-6 px-5 pt-[max(2rem,env(safe-area-inset-top))]">
-	<div>
-		<a href="/inbox" class="text-sm text-muted">‹ Inbox</a>
-		<p class="mt-3 text-sm text-muted">{when(capture.created_at)} · exactly as you {capture.source === 'voice' ? 'said' : 'typed'} it</p>
-	</div>
-	<p class="whitespace-pre-wrap">{capture.raw_input}</p>
+<main class="page">
+	<PageHeader title="Exactly as {capture.source === 'voice' ? 'said' : 'typed'}" subtitle={when(capture.created_at)} back={{ href: '/inbox', label: 'Inbox' }} />
+	<p class="card leading-relaxed whitespace-pre-wrap">{capture.raw_input}</p>
 
 	{#if data.journal}
-		<p class="text-sm">
-			{#if data.journal.quick}
-				Kept as a note to self, not in your journal. <button type="button" class="min-h-0 text-accent" onclick={addToJournal}>Add to journal</button>
-			{:else}
-				<a href="/journal/{data.journal.id}" class="text-accent">Open the journal page ›</a>
-			{/if}
-		</p>
+		{#if data.journal.quick}
+			<p class="text-sm text-muted">Kept as a note to self, not in your journal. <button type="button" class="btn-text accent" onclick={addToJournal}>Add to journal</button></p>
+		{:else}
+			<a href="/journal/{data.journal.id}" class="btn-text accent self-start">Open the journal page ›</a>
+		{/if}
 	{/if}
 
-	{#if capture.summary}<p class="text-sm text-muted">{capture.summary}</p>{/if}
-
 	{#if capture.filed_refs.length}
-		<section>
-			<h2 class="text-lg">Kept from this</h2>
-			<ul class="mt-2 space-y-1 text-sm">
-				{#each capture.filed_refs as r (r.kind + r.id)}<li><a href={HREF[r.kind](r.id)} class="text-accent">{r.title}</a> <span class="text-muted">· {r.kind === 'habit_log' ? 'habit, done' : r.kind}</span></li>{/each}
+		<Section title="Kept from this">
+			<ul class="rows">
+				{#each capture.filed_refs as r (r.kind + r.id)}<li><a href={HREF[r.kind](r.id)} class="row justify-between"><span>{r.title}</span><span class="text-xs text-muted">{r.kind === 'habit_log' ? 'habit, done' : r.kind}</span></a></li>{/each}
 			</ul>
-		</section>
+		</Section>
 	{/if}
 
 	{#if !['filed', 'discarded'].includes(capture.status)}
-		<NoticedChips {capture} onchange={(c) => ((local = c), invalidateAll())} />
-		{#if capture.status === 'review' || capture.status === 'question'}
-			<button type="button" class="min-h-0 text-xs text-muted" onclick={async () => ((local = (await api.action(capture.id, 'discard')).capture), invalidateAll())}>Not now</button>
-		{/if}
+		<Section card>
+			<NoticedChips {capture} onchange={(c) => ((local = c), invalidateAll())} />
+			{#if capture.status === 'review' || capture.status === 'question'}
+				<button type="button" class="btn-text self-start" onclick={async () => ((local = (await api.action(capture.id, 'discard')).capture), invalidateAll())}>Not now</button>
+			{/if}
+		</Section>
 	{/if}
 </main>

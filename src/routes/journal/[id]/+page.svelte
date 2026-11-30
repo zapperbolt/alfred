@@ -2,12 +2,13 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { api } from '$lib/client/api';
 	import EntryPage from '$lib/components/EntryPage.svelte';
+	import PageHeader from '$lib/components/ui/PageHeader.svelte';
 
 	let { data } = $props();
 	let editing = $state(false);
 	let draft = $state('');
 	let confirmDelete = $state(false);
-	const long = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+	const long = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 	async function save() {
 		await api.patch('journal', data.journal.id, { body: draft });
@@ -22,29 +23,28 @@
 
 <svelte:head><title>{long(data.journal.date)} · Alfred</title></svelte:head>
 
-<main class="mx-auto max-w-xl space-y-6 px-5 pt-[max(2rem,env(safe-area-inset-top))]">
-	<div>
-		<a href="/journal" class="text-sm text-muted">‹ Journal</a>
-		<p class="serif mt-3 text-lg text-muted">{long(data.journal.date)}</p>
-	</div>
+<main class="page">
+	<PageHeader title={long(data.journal.date)} subtitle={data.journal.mood ? `Felt ${data.journal.mood}/5` : undefined} back={{ href: '/journal', label: 'Journal' }} />
 
 	{#if editing}
-		<textarea class="field prose-page min-h-72" bind:value={draft} aria-label="Your page"></textarea>
-		<p class="text-xs text-muted">Once you edit a page it is yours: Alfred will never tidy it again. What you originally said is always kept.</p>
-		<div class="flex gap-2">
-			<button type="button" class="btn" onclick={save}>Save</button>
-			<button type="button" class="btn-ghost" onclick={() => (editing = false)}>Cancel</button>
+		<div class="flex flex-col gap-3">
+			<textarea class="field prose-page min-h-80" bind:value={draft} aria-label="Your page"></textarea>
+			<p class="text-xs text-muted">Once you edit a page it's yours: Alfred never tidies it again. What you originally said is always kept.</p>
+			<div class="grid grid-cols-2 gap-3">
+				<button type="button" class="btn-ghost" onclick={() => (editing = false)}>Cancel</button>
+				<button type="button" class="btn" onclick={save}>Save</button>
+			</div>
 		</div>
 	{:else}
-		<EntryPage journal={data.journal} raw={data.capture?.raw_input ?? data.journal.body} />
-		<div class="flex flex-wrap gap-2 border-t border-line pt-4 text-sm">
-			<button type="button" class="btn-ghost" onclick={() => ((draft = data.journal.body), (editing = true))}>Edit</button>
-			{#if data.capture}<a class="btn-ghost" href="/inbox/{data.capture.id}">What Alfred noticed</a>{/if}
+		<div class="card"><EntryPage journal={data.journal} raw={data.capture?.raw_input ?? data.journal.body} /></div>
+		<div class="flex flex-wrap gap-2">
+			<button type="button" class="chip" onclick={() => ((draft = data.journal.body), (editing = true))}>Edit</button>
+			{#if data.capture}<a class="chip" href="/inbox/{data.capture.id}">What Alfred noticed</a>{/if}
 			{#if confirmDelete}
-				<button type="button" class="btn-ghost text-accent" onclick={remove}>Delete this page for good</button>
-				<button type="button" class="btn-ghost" onclick={() => (confirmDelete = false)}>Keep it</button>
+				<button type="button" class="chip on" onclick={remove}>Delete for good</button>
+				<button type="button" class="chip" onclick={() => (confirmDelete = false)}>Keep it</button>
 			{:else}
-				<button type="button" class="btn-ghost" onclick={() => (confirmDelete = true)}>Delete</button>
+				<button type="button" class="chip" onclick={() => (confirmDelete = true)}>Delete</button>
 			{/if}
 		</div>
 		{#if data.capture}<p class="text-xs text-muted">The words exactly as you {data.capture.source === 'voice' ? 'said' : 'typed'} them stay in the Inbox even if you delete this page.</p>{/if}

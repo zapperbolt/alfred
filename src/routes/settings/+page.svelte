@@ -31,19 +31,19 @@
 
 <svelte:head><title>Settings · Alfred</title></svelte:head>
 
-<main class="mx-auto max-w-xl space-y-6 px-5 pt-[max(2rem,env(safe-area-inset-top))]">
-	<h1 class="text-3xl">Settings</h1>
+<main class="page">
+	<h1>Settings</h1>
 	{#if form?.error}<p class="text-sm text-accent" role="alert">{form.error}</p>{/if}
 	{#if form?.saved}<p class="text-sm text-muted" role="status">Saved.</p>{/if}
 
-	<section class="card space-y-3 p-4">
+	<section class="card flex flex-col gap-3">
 		<h2 class="text-lg">Face ID and Touch ID</h2>
 		{#if welcome && !data.passkeys.length}<p class="text-sm text-muted">You're set up. Add this device so you can unlock Alfred with a glance.</p>{/if}
 		<ul class="space-y-1 text-sm">
 			{#each data.passkeys as k (k.id)}
 				<li class="flex items-center justify-between">
 					<span>Passkey from your {k.name}</span>
-					<button type="button" class="min-h-0 text-xs text-muted" onclick={() => removeKey(k.id)}>Remove</button>
+					<button type="button" class="btn-text" onclick={() => removeKey(k.id)}>Remove</button>
 				</li>
 			{/each}
 		</ul>
@@ -51,21 +51,21 @@
 		{#if note}<p class="text-sm text-muted" role="status">{note}</p>{/if}
 	</section>
 
-	<section class="card space-y-4 p-4">
+	<section class="card flex flex-col gap-4">
 		<h2 class="text-lg">Your day</h2>
 		<form method="POST" action="?/timezone" use:enhance class="flex items-end gap-2">
-			<label class="flex-1 text-sm">Timezone
+			<label class="flex-1"><span class="label">Timezone</span>
 				<select name="timezone" class="field" value={data.timezone}>{#each zones as z (z)}<option value={z}>{z}</option>{/each}</select>
 			</label>
 			<button class="btn-ghost">Save</button>
 		</form>
 	</section>
 
-	<section class="card space-y-4 p-4">
+	<section class="card flex flex-col gap-4">
 		<h2 class="text-lg">Alfred's AI</h2>
 		<p class="text-sm text-muted">Used today: {data.usage}% of Alfred's share of the free daily allowance. It resets at 8am Singapore time.</p>
 		<form method="POST" action="?/model" use:enhance class="flex items-end gap-2">
-			<label class="flex-1 text-sm">Model for sorting, learnings and Ask
+			<label class="flex-1"><span class="label">Model for sorting, learnings and Ask</span>
 				<select name="model" class="field" value={data.model}>{#each data.models as m (m.id)}<option value={m.id}>{m.label}</option>{/each}</select>
 			</label>
 			<button class="btn-ghost">Save</button>
@@ -73,13 +73,13 @@
 		<button type="button" class="btn-ghost w-full" onclick={generate}>Generate yesterday's learnings now</button>
 	</section>
 
-	<section class="card space-y-3 p-4">
+	<section class="card flex flex-col gap-3">
 		<h2 class="text-lg">Your data</h2>
 		<a class="btn-ghost w-full" href="/api/export" download>Export everything (JSON)</a>
 		<p class="text-xs text-muted">Weekly backup: {when(data.lastBackup)}. The last 8 are kept.</p>
 	</section>
 
-	<section class="card space-y-3 p-4">
+	<section class="card flex flex-col gap-3">
 		<h2 class="text-lg">Passcode</h2>
 		<form method="POST" action="?/passcode" use:enhance class="space-y-3">
 			<input name="current" type="password" class="field" autocomplete="current-password" placeholder="Current passcode" aria-label="Current passcode" required />
@@ -89,7 +89,7 @@
 		<p class="text-xs text-muted">Changing it signs out your other devices.</p>
 	</section>
 
-	<div class="flex flex-col gap-2 pb-8">
+	<div class="flex flex-col gap-2">
 		<form method="POST" action="/logout"><button class="btn-ghost w-full">Sign out</button></form>
 		<form method="POST" action="?/everywhere"><button class="btn-ghost w-full">Sign out everywhere</button></form>
 	</div>

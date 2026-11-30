@@ -1,4 +1,7 @@
 <script lang="ts">
+	import EmptyState from '$lib/components/ui/EmptyState.svelte';
+	import PageHeader from '$lib/components/ui/PageHeader.svelte';
+	import Segmented from '$lib/components/ui/Segmented.svelte';
 	let { data } = $props();
 	const LABEL: Record<string, string> = {
 		processing: 'Reading…',
@@ -6,34 +9,40 @@
 		question: 'Alfred asks',
 		review: 'Alfred noticed',
 		failed: 'Try again',
+		filing: 'Saving…',
 		filed: 'Kept',
-		discarded: 'Kept, page only'
+		discarded: 'Kept'
 	};
 	const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 </script>
 
 <svelte:head><title>Inbox · Alfred</title></svelte:head>
 
-<main class="mx-auto max-w-xl px-5 pt-[max(2rem,env(safe-area-inset-top))]">
-	<h1 class="text-3xl">Inbox</h1>
-	<p class="mt-1 text-sm text-muted">Everything you said, exactly as you said it.</p>
-	<nav class="mt-4 flex gap-1">
-		<a href="?" class="rounded-full px-3 py-2 text-sm {data.waiting ? 'bg-well' : 'bg-ink text-page'}">All</a>
-		<a href="?waiting=1" class="rounded-full px-3 py-2 text-sm {data.waiting ? 'bg-ink text-page' : 'bg-well'}">Waiting for you</a>
-	</nav>
-	<ul class="mt-6 divide-y divide-line">
-		{#each data.captures as c (c.id)}
-			<li>
-				<a href="/inbox/{c.id}" class="block py-3">
-					<span class="flex items-center justify-between text-xs text-muted">
-						<span>{when(c.created_at)} · {c.source === 'voice' ? 'said' : 'typed'}</span>
-						<span class={['review', 'question', 'failed'].includes(c.status) ? 'text-accent' : ''}>{c.quick ? 'Note to self' : LABEL[c.status]}</span>
-					</span>
-					<span class="mt-1 line-clamp-2 block">{c.raw_input}</span>
-				</a>
-			</li>
-		{:else}
-			<li class="py-8 text-center text-sm text-muted">Nothing here.</li>
-		{/each}
-	</ul>
+<main class="page">
+	<PageHeader title="Inbox" subtitle="Everything you said, exactly as you said it." back={{ href: '/more', label: 'More' }} />
+	<Segmented
+		label="Which captures"
+		value={data.waiting ? 'waiting' : 'all'}
+		options={[
+			{ id: 'all', label: 'All', href: '?' },
+			{ id: 'waiting', label: 'Waiting for you', href: '?waiting=1' }
+		]}
+	/>
+	{#if data.captures.length}
+		<ul class="rows">
+			{#each data.captures as c (c.id)}
+				<li>
+					<a href="/inbox/{c.id}" class="flex flex-col gap-1 py-3.5">
+						<span class="flex items-center justify-between gap-3 text-xs text-muted">
+							<span>{when(c.created_at)} · {c.client_id.startsWith('checkin-') ? 'check-in' : c.source === 'voice' ? 'said' : 'typed'}</span>
+							<span class={['review', 'question', 'failed'].includes(c.status) ? 'font-medium text-accent' : ''}>{c.quick ? 'Note to self' : LABEL[c.status]}</span>
+						</span>
+						<span class="line-clamp-2 leading-snug">{c.raw_input}</span>
+					</a>
+				</li>
+			{/each}
+		</ul>
+	{:else}
+		<EmptyState text={data.waiting ? 'Nothing is waiting for you.' : 'Nothing here yet.'} />
+	{/if}
 </main>

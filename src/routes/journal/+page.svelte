@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import EmptyState from '$lib/components/ui/EmptyState.svelte';
+	import MonthNav from '$lib/components/ui/MonthNav.svelte';
+	import PageHeader from '$lib/components/ui/PageHeader.svelte';
 	let { data } = $props();
 
 	const TYPES = [
@@ -9,50 +12,52 @@
 		{ id: 'gratitude', label: 'Gratitude' },
 		{ id: 'intention', label: 'Intentions' }
 	];
+	const thisMonth = new Date().toISOString().slice(0, 7);
 	const days = $derived.by(() => {
 		const m = new Map<string, typeof data.entries>();
 		for (const e of data.entries) m.set(e.date, [...(m.get(e.date) ?? []), e]);
 		return [...m];
 	});
-	const long = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+	const long = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+	const isCheckin = (tags: string) => tags.includes('"checkin"');
 	function go(params: Record<string, string>) {
 		const u = new URLSearchParams({ month: data.month, type: data.type, tag: data.tag, ...params });
 		for (const [k, v] of [...u]) if (!v) u.delete(k);
-		void goto(`?${u}`, { keepFocus: true });
+		void goto(`?${u}`, { keepFocus: true, noScroll: true });
 	}
 </script>
 
 <svelte:head><title>Journal · Alfred</title></svelte:head>
 
-<main class="mx-auto max-w-xl px-5 pt-[max(2rem,env(safe-area-inset-top))]">
-	<h1 class="text-3xl">Journal</h1>
-	<div class="mt-4 flex flex-wrap items-center gap-2">
-		{#each TYPES as t (t.id)}
-			<button type="button" class="rounded-full px-3 py-2 text-sm {data.type === t.id ? 'bg-ink text-page' : 'bg-well'}" onclick={() => go({ type: t.id })}>{t.label}</button>
-		{/each}
-		<input type="month" class="field mt-0 ml-auto w-40" value={data.month} aria-label="Jump to month" onchange={(e) => go({ month: e.currentTarget.value })} />
+<main class="page">
+	<PageHeader title="Journal" />
+	<div class="flex flex-col gap-3">
+		<div class="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
+			{#each TYPES as t (t.id)}
+				<button type="button" class="chip" aria-pressed={data.type === t.id} onclick={() => go({ type: t.id })}>{t.label}</button>
+			{/each}
+		</div>
+		<MonthNav month={data.month || thisMonth} max={thisMonth} onchange={(m) => go({ month: m === thisMonth && !data.month ? '' : m })} />
+		{#if data.tag}<p class="text-sm text-muted">Tagged “{data.tag}” · <button type="button" class="btn-text accent" onclick={() => go({ tag: '' })}>clear</button></p>{/if}
 	</div>
-	{#if data.tag}<p class="mt-3 text-sm text-muted">Tagged “{data.tag}” · <button type="button" class="min-h-0 text-accent" onclick={() => go({ tag: '' })}>clear</button></p>{/if}
 
-	<div class="mt-8 space-y-10">
-		{#each days as [date, entries] (date)}
-			<section>
-				<h2 class="text-sm font-medium text-muted">{long(date)}</h2>
-				<ul class="mt-3 space-y-5">
-					{#each entries as e (e.id)}
-						<li>
-							<a href="/journal/{e.id}" class="block">
-								<p class="prose-page line-clamp-4">{e.body}</p>
-								{#if e.type !== 'reflection' || e.mood}
-									<p class="mt-1 text-xs text-muted">{e.type !== 'reflection' ? e.type : ''}{e.mood ? ` · felt ${e.mood}/5` : ''}</p>
-								{/if}
-							</a>
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{:else}
-			<p class="text-sm text-muted">Nothing written here yet. Tap the mic and say what's on your mind.</p>
-		{/each}
-	</div>
+	{#each days as [date, entries] (date)}
+		<section class="flex flex-col gap-3">
+			<h2 class="text-sm font-semibold text-muted">{long(date)}</h2>
+			{#each entries as e (e.id)}
+				<a href="/journal/{e.id}" class="card flex flex-col gap-2">
+					{#if isCheckin(e.tags)}<span class="eyebrow">Evening check-in</span>{:else if e.type === 'intention'}<span class="eyebrow">One thing</span>{/if}
+					<p class="prose-page line-clamp-5 text-[1.0625rem]">{e.body}</p>
+					{#if (e.type !== 'reflection' && e.type !== 'intention') || e.mood}
+						<p class="flex gap-3 text-xs text-muted">
+							{#if e.type !== 'reflection' && e.type !== 'intention'}<span class="capitalize">{e.type}</span>{/if}
+							{#if e.mood}<span>Felt {e.mood}/5</span>{/if}
+						</p>
+					{/if}
+				</a>
+			{/each}
+		</section>
+	{:else}
+		<EmptyState text="Nothing written here yet. Tap the mic and say what's on your mind." />
+	{/each}
 </main>

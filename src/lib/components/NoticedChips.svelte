@@ -2,6 +2,7 @@
 	// "Alfred noticed" (senate D8): at most three one-tap chips. Nothing files on its
 	// own; tapping a chip chooses it, and the chosen ones are saved together.
 	import { api, ApiError, type Capture, type ProposedItem } from '$lib/client/api';
+	import Icon from './ui/Icon.svelte';
 
 	let { capture, onchange }: { capture: Capture; onchange: (c: Capture) => void } = $props();
 
@@ -46,56 +47,55 @@
 
 {#if capture.status === 'question'}
 	<form
-		class="space-y-2"
+		class="flex flex-col gap-3"
 		onsubmit={(e) => {
 			e.preventDefault();
 			if (answer.trim()) run(api.action(capture.id, 'answer', { answer }));
 		}}
 	>
-		<p class="text-sm"><span class="text-muted">Alfred asks:</span> {capture.question}</p>
+		<p class="eyebrow">Alfred asks</p>
+		<p class="leading-snug">{capture.question}</p>
 		<div class="flex gap-2">
-			<input class="field mt-0 flex-1" bind:value={answer} placeholder="Your answer" aria-label="Your answer" />
-			<button class="btn-ghost" disabled={busy}>Reply</button>
+			<input class="field flex-1" bind:value={answer} placeholder="Your answer" aria-label="Your answer" />
+			<button class="btn-ghost" disabled={busy || !answer.trim()}>Reply</button>
 		</div>
-		<button type="button" class="min-h-0 text-xs text-muted" onclick={() => run(api.action(capture.id, 'keep'))}>Just keep the page</button>
+		<button type="button" class="btn-text self-start" onclick={() => run(api.action(capture.id, 'keep'))}>Just keep the page</button>
 	</form>
 {:else if capture.status === 'review'}
-	<section class="space-y-2" aria-label="Alfred noticed">
-		<p class="text-xs font-medium tracking-wide text-muted uppercase">Alfred noticed</p>
-		<ul class="flex flex-wrap gap-2">
+	<section class="flex flex-col gap-3" aria-label="Alfred noticed">
+		<p class="eyebrow">Alfred noticed · tap what to keep</p>
+		<ul class="flex flex-col gap-2">
 			{#each items as it, i (i)}
-				<li class="flex items-center gap-1">
+				<li class="flex flex-col gap-1">
 					<button
 						type="button"
-						class="rounded-full border px-3 py-2 text-left text-sm transition {chosen[i] ? 'border-accent bg-accent-soft' : 'border-line bg-card'}"
+						class="flex min-h-12 w-full items-center gap-3 rounded-2xl border px-4 py-2.5 text-left transition-colors {chosen[i] ? 'border-accent bg-accent-soft' : 'border-line bg-card'}"
 						aria-pressed={!!chosen[i]}
 						onclick={() => (chosen[i] = !chosen[i])}
 					>
-						<span class="mr-1">{chosen[i] ? '✓' : '+'}</span>{it.title}
-						<span class="text-muted"> · {KIND[it.kind]}{it.due_date ? ` · ${when(it.due_date)}` : ''}</span>
-						{#if it.duplicate_of_id}<span class="block text-xs text-muted">Looks like something you already have</span>{/if}
+						<span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-[1.5px] {chosen[i] ? 'border-accent bg-accent text-page' : 'border-faint'}">
+							{#if chosen[i]}<Icon name="check" size={14} />{/if}
+						</span>
+						<span class="flex flex-1 flex-col">
+							<span class="leading-snug">{it.title}</span>
+							<span class="text-xs text-muted">{KIND[it.kind]}{it.due_date ? ' · ' + when(it.due_date) : ''}{it.duplicate_of_id ? ' · looks like something you already have' : ''}</span>
+						</span>
 					</button>
 					{#if it.kind === 'task' && chosen[i]}
-						<button
-							type="button"
-							class="rounded-full px-2 text-xs {held[i] ? 'text-accent' : 'text-muted'}"
-							aria-pressed={!!held[i]}
-							title="Alfred will ask you once whether it happened"
-							onclick={() => (held[i] = !held[i])}>{held[i] ? 'Holding you to it' : 'Hold me to this'}</button
-						>
+						<button type="button" class="btn-text self-end {held[i] ? 'accent' : ''}" aria-pressed={!!held[i]} onclick={() => (held[i] = !held[i])}>
+							{held[i] ? 'Holding you to it ✓' : 'Hold me to this'}
+						</button>
 					{/if}
 				</li>
 			{/each}
 		</ul>
 		{#if more}<p class="text-xs text-muted">+{more} more in the Inbox</p>{/if}
-		<div class="flex gap-2 pt-1">
-			<button type="button" class="btn-ghost" disabled={busy} onclick={save}>{anyChosen ? 'Save chosen' : 'Nothing to save'}</button>
-		</div>
+		{#if anyChosen}<button type="button" class="btn w-full" disabled={busy} onclick={save}>Save chosen</button>{/if}
 	</section>
 {:else if capture.status === 'failed'}
 	<p class="text-sm text-muted">
 		{capture.error ?? 'Alfred could not read this one.'} Your words are saved.
-		<button type="button" class="min-h-0 text-accent" disabled={busy} onclick={() => run(api.action(capture.id, 'retry'))}>Try again</button>
+		<button type="button" class="btn-text accent" disabled={busy} onclick={() => run(api.action(capture.id, 'retry'))}>Try again</button>
 	</p>
 {:else if capture.status === 'waiting'}
 	<p class="text-sm text-muted">Saved. Alfred will look at this tomorrow, when its AI allowance resets.</p>

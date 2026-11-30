@@ -49,27 +49,27 @@
 
 <svelte:head><title>Ask · Alfred</title></svelte:head>
 
-<main class="mx-auto max-w-xl px-5 pt-[max(2rem,env(safe-area-inset-top))]">
-	<h1 class="text-3xl">Ask Alfred</h1>
+<main class="page">
+	<h1>Ask Alfred</h1>
 	<form
-		class="mt-5 flex gap-2"
+		class="flex gap-2"
 		onsubmit={(e) => {
 			e.preventDefault();
 			void askAlfred();
 		}}
 	>
-		<input class="field mt-0 flex-1" bind:value={q} oninput={typed} placeholder="What did I say about…" aria-label="Search or ask" />
+		<input class="field flex-1" bind:value={q} oninput={typed} placeholder="What did I say about…" aria-label="Search or ask" />
 		<button class="btn" disabled={busy || !q.trim()}>{busy ? 'Thinking…' : 'Ask'}</button>
 	</form>
 
 	{#if answer}
-		<section class="card mt-6 space-y-2 p-4 text-[0.9375rem] leading-relaxed">{@html renderMarkdownSafe(answer)}</section>
+		<section class="card flex flex-col gap-2 text-[0.9375rem] leading-relaxed">{@html renderMarkdownSafe(answer)}</section>
 	{/if}
-	{#if note}<p class="mt-4 text-sm text-muted" role="status">{note}</p>{/if}
+	{#if note}<p class="text-sm text-muted" role="status">{note}</p>{/if}
 
 	{#if data.hits.length}
-		<h2 class="mt-8 text-sm font-medium text-muted">Found in your words</h2>
-		<ul class="mt-2 divide-y divide-line">
+		<h2 class="eyebrow">Found in your words</h2>
+		<ul class="rows">
 			{#each data.hits as h (h.kind + h.ref_id)}
 				<li>
 					<a href={HREF[h.kind](h.ref_id)} class="block py-3">
@@ -81,6 +81,6 @@
 			{/each}
 		</ul>
 	{:else if data.q}
-		<p class="mt-6 text-sm text-muted">Nothing matches yet.</p>
+		<p class="text-sm text-muted">Nothing matches yet.</p>
 	{/if}
 </main>
