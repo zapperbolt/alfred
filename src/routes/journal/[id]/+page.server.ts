@@ -1,0 +1,13 @@
+import { error } from '@sveltejs/kit';
+import { getJournal } from '$lib/server/records/journal';
+import type { PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ platform, params }) => {
+	const db = platform!.env.DB;
+	const journal = await getJournal(db, params.id);
+	if (!journal) throw error(404, 'Not found');
+	const capture = journal.source_capture_id
+		? await db.prepare('SELECT id, raw_input, source FROM captures WHERE id = ?').bind(journal.source_capture_id).first<{ id: string; raw_input: string; source: string }>()
+		: null;
+	return { journal, capture };
+};
