@@ -9,7 +9,7 @@
 <!-- One tap: speak. Long-press: type. -->
 <button
 	type="button"
-	class="fixed right-5 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 flex h-16 w-16 items-center justify-center rounded-full bg-ink text-page shadow-lg md:right-8 md:bottom-8"
+	class="fixed right-5 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex h-16 w-16 items-center justify-center rounded-full bg-ink text-page shadow-lg transition-transform active:scale-95 md:right-8 md:bottom-8"
 	aria-label="Speak to Alfred (hold to type)"
 	onpointerdown={() => {
 		long = false;
