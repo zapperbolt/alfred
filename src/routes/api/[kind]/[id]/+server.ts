@@ -1,5 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { InvalidInput, isRecordKind, RECORDS } from '$lib/server/records';
+import { getSettings } from '$lib/server/db';
+import { todayIn } from '$lib/time';
 import type { RequestHandler } from './$types';
 
 export const PATCH: RequestHandler = async ({ params, platform, request }) => {
@@ -7,7 +9,8 @@ export const PATCH: RequestHandler = async ({ params, platform, request }) => {
 	const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
 	if (!body) throw error(400, 'Bad request');
 	try {
-		const updated = await RECORDS[params.kind].update(platform!.env.DB, params.id, body);
+		const db = platform!.env.DB;
+		const updated = await RECORDS[params.kind].update(db, params.id, body, todayIn((await getSettings(db)).timezone));
 		if (!updated) throw error(404, 'Not found');
 		return json(updated);
 	} catch (e) {

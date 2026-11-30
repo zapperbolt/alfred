@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { search } from '../search';
 import { testDb } from '../testdb';
-import { createGoal, getGoal, goalProgress, listGoals, updateGoal } from './goals';
+import { createGoal, getGoal, listGoals, updateGoal } from './goals';
 import { createHabit, habitWeek, listHabits, toggleHabitLog, weeksOnTarget } from './habits';
 import { deleteJournal, listJournal, onThisDay, updateJournalBody } from './journal';
 import { createNote, listNotes, updateNote } from './notes';
@@ -45,12 +45,7 @@ describe('tasks', () => {
 });
 
 describe('goals', () => {
-	it('progress: milestones first, then linked tasks, else 0', () => {
-		expect(goalProgress({ milestones: [{ text: 'a', done: true }, { text: 'b', done: false }, { text: 'c', done: false }, { text: 'd', done: false }] }, [])).toBe(0.25);
-		expect(goalProgress({ milestones: [] }, [{ status: 'done' }, { status: 'done' }, { status: 'todo' }])).toBeCloseTo(0.667, 2);
-		expect(goalProgress({ milestones: [] }, [])).toBe(0);
-	});
-	it('a goal page holds its tasks, habits and progress', async () => {
+	it('a goal page holds its tasks and habits; a plain goal has no progress number', async () => {
 		const db = testDb();
 		const g = await createGoal(db, { title: 'Get fit' }, NOW);
 		await createTask(db, { title: 'Buy shoes', goal_id: g.id, status: 'done' }, NOW);
@@ -58,9 +53,9 @@ describe('goals', () => {
 		const page = (await getGoal(db, g.id))!;
 		expect(page.tasks).toHaveLength(1);
 		expect(page.habits).toHaveLength(1);
-		expect(page.progress).toBe(1);
+		expect(page.progress).toBeNull();
 		await updateGoal(db, g.id, { milestones: [{ text: '5k', done: false }] });
-		expect((await listGoals(db))[0].progress).toBe(0);
+		expect((await listGoals(db))[0].progress).toBeNull();
 	});
 });
 

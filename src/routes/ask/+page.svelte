@@ -19,7 +19,9 @@
 		habit: (id) => `/habits/${id}`,
 		journal: (id) => `/journal/${id}`,
 		note: (id) => `/notes?open=${id}`,
-		capture: (id) => `/inbox/${id}`
+		capture: (id) => `/inbox/${id}`,
+		person: (id) => `/people/${id}`,
+		event: () => '/calendar'
 	};
 
 	function typed() {

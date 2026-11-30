@@ -1,8 +1,12 @@
-import { isIsoDate } from '$lib/time';
-import { newId, nowIso } from '../db';
+// Tasks: one-off or repeating, with an optional checklist and time estimate.
+// Pushing a due date later is counted, so Alfred can ask "still want this?".
+import { addDays, isIsoDate } from '$lib/time';
+import { newId, nowIso, parseJson } from '../db';
 import { indexStmt, unindexStmt } from '../search';
 import { cleanText, InvalidInput, patchStmt } from './util';
 
+export type Repeat = 'daily' | 'weekdays' | 'weekly' | 'monthly';
+export type Subtask = { text: string; done: boolean };
 export type Task = {
 	id: string;
 	title: string;
@@ -20,11 +24,18 @@ export type Task = {
 	created_at: string;
 	completed_at: string | null;
 	sort: number;
+	repeat: Repeat | null;
+	subtasks: Subtask[];
+	estimate_min: number | null;
+	postponed: number;
 };
+type Row = Omit<Task, 'subtasks'> & { subtasks: string };
+const toTask = (r: Row): Task => ({ ...r, subtasks: parseJson<Subtask[]>(r.subtasks, []) });
 
 export type TaskFilter = 'today' | 'upcoming' | 'anytime' | 'done';
 
 const ORDER = "ORDER BY CASE priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END, due_date IS NULL, due_date, created_at";
+const REPEATS = ['daily', 'weekdays', 'weekly', 'monthly'];
 
 export async function listTasks(db: D1Database, filter: TaskFilter, today: string): Promise<Task[]> {
 	const sql = {
@@ -33,14 +44,46 @@ export async function listTasks(db: D1Database, filter: TaskFilter, today: strin
 		anytime: `SELECT * FROM tasks WHERE status = 'todo' AND due_date IS NULL AND ? IS NOT NULL ${ORDER}`,
 		done: `SELECT * FROM tasks WHERE status = 'done' AND ? IS NOT NULL ORDER BY completed_at DESC LIMIT 100`
 	}[filter];
-	return (await db.prepare(sql).bind(today).all<Task>()).results;
+	return (await db.prepare(sql).bind(today).all<Row>()).results.map(toTask);
+}
+
+/** Open tasks whose day has passed, oldest first. */
+export async function listOverdue(db: D1Database, today: string): Promise<Task[]> {
+	return (await db.prepare("SELECT * FROM tasks WHERE status != 'done' AND due_date < ? ORDER BY due_date, created_at").bind(today).all<Row>()).results.map(toTask);
+}
+
+export async function listTasksBetween(db: D1Database, from: string, to: string): Promise<Task[]> {
+	return (await db.prepare('SELECT * FROM tasks WHERE due_date BETWEEN ? AND ? ORDER BY due_date, created_at').bind(from, to).all<Row>()).results.map(toTask);
 }
 
 export async function getTask(db: D1Database, id: string): Promise<Task | null> {
-	return db.prepare('SELECT * FROM tasks WHERE id = ?').bind(id).first<Task>();
+	const r = await db.prepare('SELECT * FROM tasks WHERE id = ?').bind(id).first<Row>();
+	return r ? toTask(r) : null;
 }
 
-type TaskInput = Partial<Pick<Task, 'title' | 'details' | 'priority' | 'due_date' | 'status' | 'project' | 'goal_id' | 'hold' | 'sort'>> & { tags?: string[] };
+function step(date: string, repeat: Repeat): string {
+	if (repeat === 'daily') return addDays(date, 1);
+	if (repeat === 'weekly') return addDays(date, 7);
+	if (repeat === 'weekdays') {
+		let d = addDays(date, 1);
+		while ([0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay())) d = addDays(d, 1);
+		return d;
+	}
+	const [y, m, day] = date.split('-').map(Number);
+	const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+	return new Date(Date.UTC(y, m, Math.min(day, last), 12)).toISOString().slice(0, 10);
+}
+
+/** The next due date after finishing a repeating task: never today or earlier. */
+export function nextDue(due: string | null, repeat: Repeat, today: string): string {
+	let d = step(due ?? today, repeat);
+	while (d <= today) d = step(d, repeat);
+	return d;
+}
+
+type TaskInput = Partial<Pick<Task, 'title' | 'details' | 'priority' | 'due_date' | 'status' | 'project' | 'goal_id' | 'hold' | 'sort' | 'repeat' | 'subtasks' | 'estimate_min'>> & {
+	tags?: string[];
+};
 
 function check(input: TaskInput, requireTitle: boolean): TaskInput {
 	const out: TaskInput = { ...input };
@@ -49,6 +92,16 @@ function check(input: TaskInput, requireTitle: boolean): TaskInput {
 	if (input.due_date !== undefined && input.due_date !== null && !isIsoDate(input.due_date)) throw new InvalidInput('due date must be a real date');
 	if (input.priority !== undefined && input.priority !== null && !['high', 'medium', 'low'].includes(input.priority)) throw new InvalidInput('bad priority');
 	if (input.status !== undefined && !['todo', 'doing', 'done'].includes(input.status)) throw new InvalidInput('bad status');
+	if (input.repeat !== undefined && input.repeat !== null && !REPEATS.includes(input.repeat)) throw new InvalidInput('bad repeat');
+	const est = input.estimate_min;
+	if (est !== undefined && est !== null && !(Number.isInteger(est) && est > 0 && est <= 24 * 60)) throw new InvalidInput('estimate must be minutes');
+	if (input.subtasks !== undefined) {
+		if (!Array.isArray(input.subtasks)) throw new InvalidInput('subtasks must be a list');
+		out.subtasks = input.subtasks
+			.filter((s) => s && typeof s.text === 'string' && s.text.trim())
+			.slice(0, 30)
+			.map((s) => ({ text: s.text.trim().slice(0, 200), done: !!s.done }));
+	}
 	return out;
 }
 
@@ -59,26 +112,62 @@ export async function createTask(db: D1Database, input: TaskInput, now: Date = n
 	const status = t.status ?? 'todo';
 	await db.batch([
 		db
-			.prepare('INSERT INTO tasks (id, title, details, priority, due_date, status, project, goal_id, tags, created_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-			.bind(id, t.title, t.details ?? '', t.priority ?? null, t.due_date ?? null, status, t.project ?? null, t.goal_id ?? null, JSON.stringify(t.tags ?? []), nowIso(now), status === 'done' ? nowIso(now) : null),
+			.prepare(
+				'INSERT INTO tasks (id, title, details, priority, due_date, status, project, goal_id, tags, repeat, subtasks, estimate_min, created_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+			)
+			.bind(
+				id,
+				t.title,
+				t.details ?? '',
+				t.priority ?? null,
+				t.due_date ?? null,
+				status,
+				t.project ?? null,
+				t.goal_id ?? null,
+				JSON.stringify(t.tags ?? []),
+				t.repeat ?? null,
+				JSON.stringify(t.subtasks ?? []),
+				t.estimate_min ?? null,
+				nowIso(now),
+				status === 'done' ? nowIso(now) : null
+			),
 		...indexStmt(db, 'task', id, t.title!, t.details ?? '', t.due_date ?? null)
 	]);
 	return (await getTask(db, id))!;
 }
 
-const EDITABLE = ['title', 'details', 'priority', 'due_date', 'status', 'project', 'goal_id', 'tags', 'sort', 'completed_at', 'hold'] as const;
+const EDITABLE = ['title', 'details', 'priority', 'due_date', 'status', 'project', 'goal_id', 'tags', 'sort', 'completed_at', 'hold', 'repeat', 'subtasks', 'estimate_min', 'postponed'] as const;
 
-export async function updateTask(db: D1Database, id: string, patch: TaskInput, now: Date = new Date()): Promise<Task | null> {
+export async function updateTask(db: D1Database, id: string, patch: TaskInput, now: Date = new Date(), today: string = now.toISOString().slice(0, 10)): Promise<Task | null> {
 	const before = await getTask(db, id);
 	if (!before) return null;
 	const p: Record<string, unknown> = { ...check(patch, false) };
 	if (patch.status === 'done' && before.status !== 'done') p.completed_at = nowIso(now);
 	if (patch.status && patch.status !== 'done') p.completed_at = null;
+	if (patch.due_date !== undefined && before.due_date && (patch.due_date === null || patch.due_date > before.due_date)) p.postponed = before.postponed + 1;
 	const stmt = patchStmt(db, 'tasks', id, p, EDITABLE);
 	if (stmt) {
 		const title = (p.title as string | undefined) ?? before.title;
 		const details = (p.details as string | undefined) ?? before.details;
-		await db.batch([stmt, ...indexStmt(db, 'task', id, title, details, (p.due_date as string | null | undefined) ?? before.due_date)]);
+		const stmts = [stmt, ...indexStmt(db, 'task', id, title, details, (p.due_date as string | null | undefined) ?? before.due_date)];
+		const repeat = (p.repeat as Repeat | null | undefined) ?? before.repeat;
+		if (patch.status === 'done' && before.status !== 'done' && repeat) {
+			const due = nextDue((p.due_date as string | null | undefined) ?? before.due_date, repeat, today);
+			const exists = await db.prepare("SELECT 1 FROM tasks WHERE title = ? AND repeat = ? AND due_date = ? AND status != 'done'").bind(title, repeat, due).first();
+			if (!exists) {
+				const nid = newId();
+				const subtasks = ((p.subtasks as Subtask[] | undefined) ?? before.subtasks).map((s) => ({ text: s.text, done: false }));
+				stmts.push(
+					db
+						.prepare(
+							'INSERT INTO tasks (id, title, details, priority, due_date, project, goal_id, tags, repeat, subtasks, estimate_min, source_capture_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+						)
+						.bind(nid, title, details, before.priority, due, before.project, before.goal_id, before.tags, repeat, JSON.stringify(subtasks), before.estimate_min, before.source_capture_id, nowIso(now)),
+					...indexStmt(db, 'task', nid, title, details, due)
+				);
+			}
+		}
+		await db.batch(stmts);
 	}
 	return getTask(db, id);
 }

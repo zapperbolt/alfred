@@ -15,11 +15,15 @@ export const EXTRACTION_SCHEMA = {
 			items: {
 				type: 'object',
 				properties: {
-					kind: { type: 'string', enum: ['task', 'goal', 'habit', 'habit_checkin', 'idea', 'memory', 'note'] },
+					kind: { type: 'string', enum: ['task', 'goal', 'habit', 'habit_checkin', 'event', 'person_note', 'idea', 'memory', 'note'] },
 					title: { type: 'string', description: "Short, in the user's own words." },
 					details: { type: 'string' },
 					intent: { type: 'string', enum: ['commitment', 'passing_thought', 'observation', 'reflection', 'reference'] },
 					due_date: nullable({ type: 'string', description: 'YYYY-MM-DD' }),
+					time: nullable({ type: 'string', description: 'HH:MM, events only' }),
+					person: nullable({ type: 'string' }),
+					amount: nullable({ type: 'number' }),
+					unit: nullable({ type: 'string' }),
 					priority: nullable({ type: 'string', enum: ['high', 'medium', 'low'] }),
 					project: nullable({ type: 'string' }),
 					horizon: nullable({ type: 'string', enum: ['short_term', 'long_term'] }),
@@ -30,7 +34,7 @@ export const EXTRACTION_SCHEMA = {
 					related_habit_id: nullable({ type: 'string' }),
 					duplicate_of_id: nullable({ type: 'string' })
 				},
-				required: ['kind', 'title', 'details', 'intent', 'due_date', 'priority', 'project', 'horizon', 'frequency', 'entry_date', 'tags', 'related_goal_id', 'related_habit_id', 'duplicate_of_id']
+				required: ['kind', 'title', 'details', 'intent', 'due_date', 'time', 'person', 'amount', 'unit', 'priority', 'project', 'horizon', 'frequency', 'entry_date', 'tags', 'related_goal_id', 'related_habit_id', 'duplicate_of_id']
 			}
 		},
 		clarifying_question: nullable({ type: 'string' })

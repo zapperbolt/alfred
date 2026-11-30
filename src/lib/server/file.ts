@@ -1,5 +1,6 @@
 // Filing what Alfred noticed, after the owner taps its chips (senate D8).
 // Everything goes in one atomic batch, and filing twice writes once.
+import { parseSchedule } from '$lib/habit-schedule';
 import { todayIn } from '$lib/time';
 import { getCapture, type Capture, type FiledRef } from './captures';
 import { newId, nowIso } from './db';
@@ -70,6 +71,19 @@ export async function fileCapture(
 	const today = todayIn(tz, now);
 	const stmts: D1PreparedStatement[] = [];
 	const filed: FiledRef[] = [];
+
+	// People named in events and facts: found by name, or added once in this batch.
+	const people = new Map<string, { id: string; isNew: boolean; name: string; notes: string; lines: string[] }>();
+	for (const it of chosen) {
+		if (!it.person || !['event', 'person_note'].includes(it.kind)) continue;
+		const key = it.person.trim().toLowerCase();
+		if (people.has(key)) continue;
+		const found = await db.prepare('SELECT id, name, notes FROM people WHERE lower(name) = ?').bind(key).first<{ id: string; name: string; notes: string }>();
+		const name = it.person.trim().charAt(0).toUpperCase() + it.person.trim().slice(1);
+		people.set(key, found ? { ...found, isNew: false, lines: [] } : { id: newId(), isNew: true, name, notes: '', lines: [] });
+	}
+	const personFor = (name: string | null) => (name ? people.get(name.trim().toLowerCase()) ?? null : null);
+	const dayLabel = new Date(`${today}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 	for (const it of chosen) {
 		const rid = newId();
 		const tags = JSON.stringify(it.tags);
@@ -86,29 +100,52 @@ export async function fileCapture(
 			case 'goal':
 				stmts.push(
 					db
-						.prepare("INSERT INTO goals (id, title, details, horizon, status, target_date, source_capture_id, created_at) VALUES (?, ?, ?, ?, 'active', ?, ?, ?)")
-						.bind(rid, it.title, it.details, it.horizon, it.due_date, id, at),
+						.prepare("INSERT INTO goals (id, title, details, horizon, status, target_date, unit, target_value, source_capture_id, created_at) VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)")
+						.bind(rid, it.title, it.details, it.horizon, it.due_date, it.amount === null ? null : it.unit, it.amount, id, at),
 					...indexStmt(db, 'goal', rid, it.title, it.details, it.due_date)
 				);
 				filed.push({ kind: 'goal', id: rid, title: it.title });
 				break;
-			case 'habit':
+			case 'habit': {
+				const sched = parseSchedule(it.frequency);
+				const said = `${it.frequency ?? ''} ${it.title}`.toLowerCase();
+				const when = /morning|wake|breakfast|\b([4-9]|1[01]) ?am\b/.test(said) ? 'morning' : /night|evening|bed|dinner|\bpm\b/.test(said) ? 'evening' : 'anytime';
 				stmts.push(
 					db
-						.prepare('INSERT INTO habits (id, name, details, frequency, target_per_week, goal_id, source_capture_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-						.bind(rid, it.title, it.details, it.frequency, parsePerWeek(it.frequency), it.related_goal_id, id, at),
+						.prepare(
+							'INSERT INTO habits (id, name, details, frequency, target_per_week, schedule, days, time_of_day, goal_id, source_capture_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+						)
+						.bind(rid, it.title, it.details, it.frequency, sched.per_week, sched.schedule, JSON.stringify(sched.days), when, it.related_goal_id, id, at),
 					...indexStmt(db, 'habit', rid, it.title, it.details, null)
 				);
 				filed.push({ kind: 'habit', id: rid, title: it.title });
 				break;
+			}
+			case 'event': {
+				const p = personFor(it.person);
+				stmts.push(
+					db
+						.prepare('INSERT INTO events (id, title, details, date, time, person_id, source_capture_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+						.bind(rid, it.title, it.details, it.due_date, it.time, p?.id ?? null, id, at),
+					...indexStmt(db, 'event', rid, it.title, it.details, it.due_date)
+				);
+				filed.push({ kind: 'event', id: rid, title: it.title });
+				break;
+			}
+			case 'person_note': {
+				const p = personFor(it.person)!;
+				p.lines.push(`${dayLabel}: ${it.title}${it.details ? ` (${it.details})` : ''}`);
+				filed.push({ kind: 'person', id: p.id, title: it.title });
+				break;
+			}
 			case 'habit_checkin': {
 				const date = it.entry_date ?? today;
 				stmts.push(
 					db
 						.prepare(
-							'INSERT INTO habit_log (id, habit_id, date, note, source_capture_id, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (habit_id, date) DO UPDATE SET note = excluded.note'
+							'INSERT INTO habit_log (id, habit_id, date, note, value, source_capture_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (habit_id, date) DO UPDATE SET note = excluded.note, value = COALESCE(excluded.value, value)'
 						)
-						.bind(rid, it.related_habit_id, date, it.details || null, id, at)
+						.bind(rid, it.related_habit_id, date, it.details || null, it.amount, id, at)
 				);
 				filed.push({ kind: 'habit_log', id: it.related_habit_id!, title: it.title });
 				break;
@@ -124,6 +161,15 @@ export async function fileCapture(
 				filed.push({ kind: 'note', id: rid, title: it.title });
 			}
 		}
+	}
+	for (const p of people.values()) {
+		const notes = [p.notes, ...p.lines].filter(Boolean).join('\n');
+		if (p.isNew)
+			stmts.unshift(
+				db.prepare('INSERT INTO people (id, name, notes, source_capture_id, created_at) VALUES (?, ?, ?, ?, ?)').bind(p.id, p.name, notes, id, at),
+				...indexStmt(db, 'person', p.id, p.name, notes, null)
+			);
+		else if (p.lines.length) stmts.push(db.prepare('UPDATE people SET notes = ? WHERE id = ?').bind(notes, p.id), ...indexStmt(db, 'person', p.id, p.name, notes, null));
 	}
 	stmts.push(
 		db.prepare("UPDATE captures SET status = 'filed', filed_at = ?, filed_refs = ? WHERE id = ? AND status = 'filing'").bind(at, JSON.stringify(filed), id)

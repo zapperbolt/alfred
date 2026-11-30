@@ -1,7 +1,7 @@
 // Full-text search over everything (SQLite FTS5). Writes return statements so
 // callers put them in the same atomic batch as the record they describe.
 
-export type SearchKind = 'capture' | 'task' | 'goal' | 'habit' | 'journal' | 'note';
+export type SearchKind = 'capture' | 'task' | 'goal' | 'habit' | 'journal' | 'note' | 'person' | 'event';
 
 export type SearchHit = { kind: SearchKind; ref_id: string; title: string; snippet: string; date: string | null };
 

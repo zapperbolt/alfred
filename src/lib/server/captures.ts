@@ -12,7 +12,7 @@ import { aiState, allowed } from './usage';
 
 export type CaptureStatus = 'processing' | 'waiting' | 'question' | 'review' | 'failed' | 'filing' | 'filed' | 'discarded';
 
-export type FiledRef = { kind: 'task' | 'goal' | 'habit' | 'habit_log' | 'note'; id: string; title: string };
+export type FiledRef = { kind: 'task' | 'goal' | 'habit' | 'habit_log' | 'note' | 'event' | 'person'; id: string; title: string };
 
 export type Capture = {
 	id: string;
