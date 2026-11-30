@@ -77,7 +77,7 @@ export const MAX_INPUT_CHARS = 20_000;
 /** Saves the words and their journal page in one atomic batch. Idempotent on client_id. */
 export async function createCapture(
 	db: D1Database,
-	input: { client_id: string; raw_input: string; source: 'voice' | 'text' },
+	input: { client_id: string; raw_input: string; source: 'voice' | 'text'; date?: string; tags?: string[] },
 	tz: string,
 	now: Date = new Date()
 ): Promise<{ capture: Capture; created: boolean }> {
@@ -87,7 +87,7 @@ export async function createCapture(
 	const id = newId();
 	const journalId = newId();
 	const at = nowIso(now);
-	const date = todayIn(tz, now);
+	const date = input.date ?? todayIn(tz, now);
 	const body = mechanicalClean(input.raw_input);
 	const title = titleFrom(input.raw_input) || date;
 	try {
@@ -96,8 +96,8 @@ export async function createCapture(
 				.prepare("INSERT INTO captures (id, client_id, raw_input, source, status, created_at) VALUES (?, ?, ?, ?, 'processing', ?)")
 				.bind(id, input.client_id, input.raw_input, input.source, at),
 			db
-				.prepare("INSERT INTO journal (id, date, title, body, type, clean_method, source_capture_id, created_at) VALUES (?, ?, ?, ?, 'reflection', 'mechanical', ?, ?)")
-				.bind(journalId, date, title, body, id, at),
+				.prepare("INSERT INTO journal (id, date, title, body, type, tags, clean_method, source_capture_id, created_at) VALUES (?, ?, ?, ?, 'reflection', ?, 'mechanical', ?, ?)")
+				.bind(journalId, date, title, body, JSON.stringify(input.tags ?? []), id, at),
 			...indexStmt(db, 'capture', id, title, input.raw_input, date),
 			...indexStmt(db, 'journal', journalId, title, body, date),
 			db.prepare('INSERT OR IGNORE INTO settings (id) VALUES (1)'),

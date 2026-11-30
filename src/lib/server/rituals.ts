@@ -15,11 +15,11 @@ export async function intentionFor(db: D1Database, date: string): Promise<Journa
 }
 
 /** "One thing today", saved as the owner wrote it. */
-export async function saveIntention(db: D1Database, text: string, tz: string, now: Date = new Date()): Promise<JournalRow> {
+export async function saveIntention(db: D1Database, text: string, tz: string, now: Date = new Date(), forDate?: string): Promise<JournalRow> {
 	const body = mechanicalClean(text.trim().slice(0, 500));
 	if (!body) throw new Error('Empty intention');
 	const id = newId();
-	const date = todayIn(tz, now);
+	const date = forDate ?? todayIn(tz, now);
 	const title = titleFrom(text) || 'One thing';
 	await db.batch([
 		db.prepare("INSERT INTO journal (id, date, title, body, type, created_at) VALUES (?, ?, ?, ?, 'intention', ?)").bind(id, date, title, body, nowIso(now)),
