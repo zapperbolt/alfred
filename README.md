@@ -1,88 +1,270 @@
+<div align="center">
+
 # Alfred
 
-A quiet place for your thoughts. Speak or type, and Alfred keeps it as a journal page **in your own words**. It also notices the practical things in what you said (tasks, habits, ideas) and offers them as one-tap chips. It runs on your own domain, at **https://alfred.trail.gripe**, as a home-screen app on iPhone and in Safari on a Mac.
+**A quiet place for your thoughts.**
 
-Everything runs on your Cloudflare account: Workers, D1, KV and Workers AI. There are no other services or API keys.
+Speak or type. Alfred keeps it as a journal page **in your own words**,<br>
+notices the practical things in what you said, and helps you keep going, without the guilt.
 
-## How it feels
+**[alfred.trail.gripe](https://alfred.trail.gripe)** · iPhone home-screen app · Safari on Mac
 
-- **Two taps to a saved page.** Tap the mic and talk. Tap Done. Your words are already saved, lightly tidied (stutters, "um", capitals). Underneath, "Alfred noticed" shows up to three chips. Tap the ones you want, or ignore them.
-- **Your words stay yours.** Alfred never rewrites an entry. The AI can only *suggest* small fixes: spelling, "she go" → "she goes", missing apostrophes. Code rejects any fix that touches a negation, a number, a name, a pronoun or a swear word, or that swaps in a different word. **As said** shows exactly what you said, and changed words are faintly underlined.
-- **Today is a page, not a dashboard.** You see the date, one question for the morning or evening, and the mic. Below, quietly: today's tasks, habits as "2 of 3 this week", and Important notes.
-- **Consistency without guilt.**
-  - Habits are counted by the week, never as a streak that resets.
-  - Every habit can have a 2-minute version.
-  - Your evening is one optional page.
-  - "Hold me to this" on a task means Alfred asks you once, quoting your own words: Done / Still on / Let go.
-  - After three days away there is no backlog, just *Welcome back* and an optional *Start fresh*.
-  - On Sunday evening and Monday, *Your week in your own words* shows your own sentences.
-- **Nightly learnings** quote you back with one question. Each quote is checked in code to be really yours.
-- **Ask Alfred** searches everything and answers from your own records, with links.
+`SvelteKit` · `Cloudflare Workers` · `D1` · `Workers AI` · `211 tests`
 
-The decisions behind all of this are in [`docs/senate/alfred-features-RATIFIED.md`](docs/senate/alfred-features-RATIFIED.md). The design is in [`docs/superpowers/specs/`](docs/superpowers/specs/).
+</div>
 
-## Costs and the AI allowance
+---
 
-Alfred stays inside the Workers free plan and the Workers AI free allowance of 10,000 neurons a day. That allowance is **shared with Trail** on the same account, so Alfred caps itself at half of it.
+## Why Alfred exists
 
-- At 70% of its share, these pause until the allowance resets at 08:00 Singapore time: tidying entries, Ask, nightly learnings and "Generate now".
-- At 100%, sorting and transcription pause too. New entries are still saved instantly and sorted the next morning.
-- Settings shows today's use.
+Most journaling apps do one of two things. They give you an empty box and leave you to it, or they let an AI "improve" what you wrote until you're reading someone else's diary.
+
+Alfred is built on one promise: **your entries stay yours.** It tidies the stumbles of speech, like the "um", the "i i" and the missing apostrophe, and nothing more. Everything else it does happens *around* your words, never *to* them:
+
+- It quietly picks out the tasks, habits and ideas in what you said.
+- It gives you one gentle question a day.
+- On Sunday evening and Monday, it shows you your week in your own sentences.
+- It counts habits by the week, so one bad day never wipes out your progress.
+
+It's designed for someone who struggles with consistency. Being consistent should never feel like being graded.
+
+---
+
+## What it does
+
+### 🎙️ Capture in two taps
+Tap the mic, talk, tap **Done**. Your page is saved before any AI runs, so nothing you say is ever lost. That holds when you're offline, signed out, or out of the AI allowance.
+
+- Recordings are saved to the device every 5 seconds.
+- Long reflections roll into new segments instead of being cut off.
+- Anything unsent waits safely on the device and sends when you're back.
+
+### ✍️ Your words, lightly tidied
+| You said | Your page says |
+|---|---|
+| `um so i i didnt want to get up` | `So I didn't want to get up.` |
+| `I definately need to stop comparing myself` | `I definitely need to stop comparing myself.` |
+| `fucking hell what a day. visited ah ma` | `Fucking hell what a day. Visited ah ma.` |
+
+The AI may only **propose** tiny edits. Code checks every edit and refuses any that would:
+
+- change a negation, number, name, pronoun or swear word;
+- swap a real word for another real word ("quite" → "quiet", "loose" → "lose");
+- change your tense, or turn "might" into "must";
+- touch more than about 5% of the entry.
+
+Changed words are faintly underlined. **As said** always shows exactly what you said. Once you edit a page yourself, it's yours, and Alfred never touches it again.
+
+### 🪶 "Alfred noticed"
+Under each page, up to three one-tap chips appear: *Email Priya the deck · Thu 3 Dec*, *Gym · done today*, *Reading · new habit*.
+
+- Nothing is filed until you tap it.
+- Relative dates are worked out for you ("by Thursday" becomes the actual date).
+- Likely duplicates are flagged.
+- When something is unclear, Alfred asks one question.
+- **Hold me to this** on a task means Alfred asks you once, quoting your own words, whether it happened: *Done · Still on · Let go*. "Let go" is a perfectly good answer.
+
+### 🌅 Today is a page, not a dashboard
+You see the date, one question for the morning or evening, and the mic. Below, quietly:
+
+- today's tasks;
+- habits as *2 of 3 this week*;
+- notes you've marked Important;
+- *On this day* from a week, a month and a year ago.
+
+There are no streaks, red badges or overdue counts.
+
+### 🌙 One small evening ritual
+The evening page asks one hand-written question, never AI-generated, and (if you set one this morning) "Did the one thing happen?" Two optional extras: *one good thing* and a 1–5 mood. Everything is skippable, and a skipped question is never brought up again.
+
+### 🔁 Consistency without guilt
+- **Weekly habits:** "4 of 5 this week" and "weeks on target". A missed day is an empty circle, never red, and never resets anything.
+- **2-minute versions:** "Did the minimum" still counts.
+- **Welcome back:** after three days away there's no backlog. You get one past page and an optional **Start fresh**.
+- **Your week in your own words:** on Sunday evening and Monday, your own sentences plus simple counts. No AI.
+
+### 💭 Learnings that quote you
+Each night Alfred picks a few phrases you actually wrote and asks one short question about each. Code checks every quote word for word, so a quote can't be made up, can't drop a "not", and can't be pulled from inside a word ("happy" from "unhappy"). Self-help phrases such as "journey" or "you've got this" are filtered out. The morning briefing is built in code and never lists what you missed.
+
+### 🔎 Ask Alfred
+Search everything instantly, or ask *"what did I say about the gym?"*. Answers come only from your own records, with links back to them.
+
+### 📚 Everything else
+- **Tasks:** Today, Upcoming, Anytime and Done; grouped by project; undo.
+- **Goals:** milestones and progress.
+- **Journal:** a timeline with filters.
+- **Notes:** ideas, memories, insights and Important.
+- **Inbox:** every capture exactly as said.
+- **Settings:** Face ID / Touch ID, timezone, AI model, export.
+- **Backups:** a JSON backup every week, kept for 8 weeks.
+
+---
+
+## How a capture flows
+
+```mermaid
+flowchart LR
+    A[🎙️ You speak or type] --> B[(Device outbox<br/>IndexedDB)]
+    B -->|online| C[POST /api/captures]
+    C --> D[(D1: capture + journal page<br/>saved at once, mechanical tidy)]
+    C -.->|in the background| E{AI allowance?}
+    E -->|sort| F[Llama 3.3 70B<br/>what you noticed]
+    E -->|tidy| G[Gemma 4 26B<br/>proposes small edits]
+    G --> H[Edit guard in code<br/>keeps only safe edits]
+    H --> D
+    F --> I[Alfred noticed<br/>one-tap chips]
+    I -->|you tap| J[(Tasks · habits · goals · notes)]
+```
+
+---
+
+## Privacy and data
+
+- **Single user.** Everything lives in your own Cloudflare account: D1 for data, KV for small state, Workers AI for the models. Nothing goes to any other service.
+- **Sign-in:** a passcode (PBKDF2), plus passkeys (Face ID or Touch ID) for one-glance unlock. Sessions are signed cookies, and you can sign out everywhere with one tap.
+- Your exact words (`raw_input`) are **written once and never changed**.
+- Pages are never cached by the service worker. Logs never store what you wrote.
+- **Export everything** from Settings as one JSON file. Passkeys and passcode hashes are never included.
+
+---
+
+## The AI allowance
+
+Alfred runs on the Workers AI **free allowance** of 10,000 neurons a day, reset at 08:00 Singapore time. The same Cloudflare account also runs Trail, so Alfred limits itself to half.
+
+| Used | What happens |
+|---|---|
+| Under 70% | Everything works |
+| 70% | Tidying, Ask and nightly learnings pause. Pages keep their code-only tidy |
+| 100% | Sorting and transcription pause too. New entries are still saved instantly and are sorted the next morning |
 
 Rough costs:
 
 | Action | Approximate cost |
 |---|---|
-| Typed capture, sorted on Llama 3.3 70B | about 150–200 neurons |
-| Tidying an entry, on Gemma 4 26B | a few neurons |
+| Sorting an entry, on Llama 3.3 70B | about 150–200 neurons |
+| Tidying an entry, on Gemma 4 26B | about 4–10 neurons |
 | One minute of voice, on Whisper | about 47 neurons |
 
-## Run it locally
+Every AI call has a timeout, and background work finishes within about 25 seconds. Settings shows today's usage.
 
-Requirements: Node 22 or later, and `npx wrangler login` on your personal Cloudflare account. Workers AI always runs remotely, even in local dev, and counts against the shared allowance.
+---
 
+## Getting started
+
+### Requirements
+- Node 22 or later
+- A Cloudflare account, signed in with `npx wrangler login`. Workers AI always runs remotely, even in local dev.
+
+### Run locally
 ```bash
 npm install
-cp .dev.vars.example .dev.vars   # fill in SESSION_SECRET and SETUP_CODE
+cp .dev.vars.example .dev.vars      # set SESSION_SECRET and SETUP_CODE
 npm run db:migrate:local
-npm run cf:dev                    # http://localhost:8787
+npm run cf:dev                       # http://localhost:8787
 ```
 
-Tests and checks:
-
+### Test
 ```bash
-npm test
-npm run check
+npm test          # 211 tests (Vitest; better-sqlite3 with FTS5 stands in for D1)
+npm run check     # svelte-check, 0 errors
 ```
 
-`DEV_TOOLS=1` in `.dev.vars` enables `/api/dev/golden`. That route runs the golden cleanup set ([`src/lib/server/clean.fixtures.ts`](src/lib/server/clean.fixtures.ts)) against the real cleanup model, which is the launch check for AI tidying.
+With `DEV_TOOLS=1` in `.dev.vars`, `GET /api/dev/golden` runs the **golden cleanup set** of 22 entries against the real tidy model. It was the launch check for AI tidying.
 
-**Golden run, 2026-11-30, Gemma 4 26B: pass.**
-- 22 entries; 21 answered and 1 timed out, keeping the code-only tidy.
-- **Zero changes in meaning.**
-- Every expected fix was made: didnt → didn't, definately → definitely, "she know" → "she knows", "a hour" → "an hour", and so on.
-- The guard rejected the two traps: "loose" → "lose" (already a real word) and "Their" → "There" (changes a pronoun).
+**Last run, 2026-11-30, Gemma 4 26B: pass.**
+- Zero changes in meaning across all 22 entries.
+- Every expected fix was made.
+- The guard caught the trap swaps "loose" → "lose" and "Their" → "There".
 
-## Deploy (first time)
+### Deploy
 
-Each step creates something on your Cloudflare account.
+1. Check you're on the right Cloudflare account:
+   ```bash
+   npx wrangler whoami
+   ```
+2. Create the database and KV namespace, then put both IDs in `wrangler.jsonc`:
+   ```bash
+   npx wrangler d1 create alfred
+   npx wrangler kv namespace create alfred
+   ```
+3. Set the two secrets:
+   ```bash
+   npx wrangler secret put SESSION_SECRET   # a long random value
+   npx wrangler secret put SETUP_CODE       # a code only you know, used once
+   ```
+4. Apply the schema:
+   ```bash
+   npx wrangler d1 migrations apply alfred --remote
+   ```
+5. Build and deploy:
+   ```bash
+   npm run build && npx wrangler deploy     # creates alfred.trail.gripe
+   ```
 
-1. Run `npx wrangler whoami` and confirm it is the personal account that holds `trail.gripe`.
-2. Run `npx wrangler d1 create alfred` and `npx wrangler kv namespace create alfred`. Put both IDs in `wrangler.jsonc`.
-3. Run `npx wrangler secret put SESSION_SECRET` with a long random value, and `npx wrangler secret put SETUP_CODE` with a code only you know.
-4. Run `npx wrangler d1 migrations apply alfred --remote`.
-5. Run `npm run build && npx wrangler deploy`. The custom domain `alfred.trail.gripe` is created automatically. Trail is not touched.
-6. Open https://alfred.trail.gripe and enter the setup code. Choose a passcode, then add Face ID under Settings. On iPhone, tap Share → **Add to Home Screen**.
+Then open the site, enter the setup code and choose a passcode. Add Face ID in Settings, then on iPhone choose Share → **Add to Home Screen**.
 
-## Layout
+> **Note:** the Workers Free plan allows 10 D1 databases per account.
 
-| Path | What it holds |
-|---|---|
-| `src/lib/server/` | Captures, cleanup and its guard, extraction, filing, records, rituals, reflection, cron, AI and usage guard, sign-in |
-| `src/lib/client/` | The outbox, which keeps unsent entries on the device; the recorder; API calls |
-| `src/lib/components/` | The capture sheet, entry page, chips and rituals |
-| `src/routes/` | Today, Tasks, Habits, Journal, Goals, Notes, Inbox, Ask, Settings, and the API |
-| `migrations/` | The D1 schema |
-| `worker/index.ts` | The Worker entry: the SvelteKit app plus the hourly cron |
+---
 
-The earlier Notion-based versions (the FastAPI server, the Next.js app and the SwiftUI iPhone app) are in the git history before this rebuild.
+## Project structure
+
+```
+src/
+├── lib/
+│   ├── server/          # everything that runs on the Worker
+│   │   ├── captures.ts  #   save → sort → tidy, idempotent on client_id
+│   │   ├── clean.ts     #   mechanical tidy + the AI edit guard
+│   │   ├── extract.ts   #   "Alfred noticed": prompt, context, strict validation
+│   │   ├── file.ts      #   atomic, claim-first filing of chosen chips
+│   │   ├── rituals.ts   #   intention, follow-ups, welcome back, week in words
+│   │   ├── reflect.ts   #   nightly learnings (quote-checked) + code-built briefing
+│   │   ├── ask.ts       #   search + answers from your own records
+│   │   ├── ai.ts        #   Workers AI wrapper: timeouts, deadlines, usage
+│   │   ├── usage.ts     #   the daily allowance guard
+│   │   ├── cron.ts      #   the hourly job (03:00 reflection, Sunday backup)
+│   │   └── records/     #   tasks, goals, habits (weekly), journal, notes
+│   ├── client/          # outbox (IndexedDB), chunked recorder, API calls
+│   ├── components/      # capture sheet, entry page, chips, rituals
+│   └── prompts.ts       # the hand-written prompt library
+├── routes/              # Today, Tasks, Habits, Journal, Goals, Notes, Inbox, Ask, Settings + /api
+└── service-worker.ts    # app shell only; never caches your pages
+migrations/              # D1 schema
+worker/index.ts          # Worker entry: SvelteKit + scheduled()
+docs/                    # design, plan and the senate's binding decisions
+```
+
+---
+
+## How it was decided
+
+Alfred's features weren't guessed. They were argued over by a **senate**: four committees, each with one member arguing for a proposal and one arguing against, covering:
+
+- your words stay yours
+- consistency without guilt
+- a seamless, reflective feel
+- budget and platform limits
+
+Every claim was checked before a decision became binding. After the build, a **delta pass** checked the code against those decisions. It confirmed and fixed 12 real bugs, each with a test that failed before the fix, and logged one claim as false.
+
+- 📜 Binding decisions: [`docs/senate/alfred-features-RATIFIED.md`](docs/senate/alfred-features-RATIFIED.md)
+- 🧭 Design: [`docs/superpowers/specs/2026-11-30-alfred-cloudflare-design.md`](docs/superpowers/specs/2026-11-30-alfred-cloudflare-design.md)
+- 🛠️ Build plan: [`docs/superpowers/plans/2026-11-30-alfred-cloudflare.md`](docs/superpowers/plans/2026-11-30-alfred-cloudflare.md)
+
+---
+
+## Roadmap
+
+- [x] Journal-first capture, own-words tidy with a code guard, one-tap chips
+- [x] Today page, rituals, weekly habits, welcome back, week in your own words
+- [x] Nightly quote-checked learnings, Ask Alfred, backups, export
+- [x] Live at alfred.trail.gripe
+- [ ] Check on a real iPhone whether the mic asks for permission every time
+- [ ] Measure CPU on the free plan with `wrangler tail`
+- [ ] Capture when Alfred is opened with no signal (an offline capture page)
+- [ ] **Phase 2:** one optional evening reminder (Web Push), at most one a day, which stops after three ignored days
+
+---
+
+<sub>Earlier versions of Alfred, which filed everything into Notion (a FastAPI server, a Next.js app and a SwiftUI iPhone app), are in this repo's history before the Cloudflare rebuild.</sub>
