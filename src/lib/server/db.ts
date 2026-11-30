@@ -17,13 +17,17 @@ export type Settings = {
 	session_epoch: number;
 	last_backup_at: string | null;
 	last_capture_at: string | null;
+	honest: number;
+	morning_hour: number;
+	evening_hour: number;
+	day_hours: number;
 };
 
 /** Record kinds Alfred stores. The AI proposes only a subset (see extract.ts). */
 export const KINDS = ['task', 'goal', 'habit', 'habit_checkin', 'journal', 'idea', 'memory', 'note'] as const;
 export type Kind = (typeof KINDS)[number];
 
-const SETTINGS_COLUMNS = ['timezone', 'passcode_hash', 'passcode_salt', 'ai_model', 'session_epoch', 'last_backup_at', 'last_capture_at'] as const;
+const SETTINGS_COLUMNS = ['timezone', 'passcode_hash', 'passcode_salt', 'ai_model', 'session_epoch', 'last_backup_at', 'last_capture_at', 'honest', 'morning_hour', 'evening_hour', 'day_hours'] as const;
 
 /** The single settings row, created on first use. */
 export async function getSettings(db: D1Database): Promise<Settings> {

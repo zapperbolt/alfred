@@ -16,9 +16,9 @@
 	],
 	"kv_namespaces": [{ "binding": "KV", "id": "550f941cadd344e4b26c3b04425a7884" }],
 	"ai": { "binding": "AI" },
-	// Every hour: the 03:00 (owner's timezone) reflection, the Sunday backup,
+	// Every 15 minutes: reminders. Hourly and at 03:00 (owner's timezone): the reflection, reviews, the Sunday backup,
 	// and resuming captures that waited for the AI allowance.
-	"triggers": { "crons": ["0 * * * *"] },
+	"triggers": { "crons": ["*/15 * * * *"] },
 	// Never persist logs: they could contain journal text.
 	"observability": { "logs": { "enabled": true, "persist": false } }
 }

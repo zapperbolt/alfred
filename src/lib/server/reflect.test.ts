@@ -103,12 +103,14 @@ describe('cron', () => {
 		await page(db, 'j1', '2026-11-29', 'Today I finally ran without stopping.');
 		const ai = fakeAi(goodLearnings);
 		const env = { DB: db, KV: testKv(), AI: ai };
-		await runHourly(env, new Date('2026-11-29T19:00:00Z')); // 03:00 SGT on 11-30
-		expect(ai.calls).toHaveLength(1);
+		// 03:00 SGT on Monday 11-30: the reflection, and last week's review.
+		await runHourly(env, new Date('2026-11-29T19:00:00Z'));
+		expect(ai.calls).toHaveLength(2);
 		await runHourly(env, new Date('2026-11-29T19:30:00Z'));
-		expect(ai.calls).toHaveLength(1);
+		expect(ai.calls).toHaveLength(2);
 		await runHourly(env, new Date('2026-11-29T20:00:00Z'));
-		expect(ai.calls).toHaveLength(1);
+		expect(ai.calls).toHaveLength(2);
+		expect(await db.prepare('SELECT period FROM reviews').first()).toEqual({ period: '2026-W48' });
 		expect(await db.prepare("SELECT date FROM reflections").first()).toEqual({ date: '2026-11-29' });
 	});
 	it('captures that waited for the allowance are sorted when it is back', async () => {

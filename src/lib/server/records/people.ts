@@ -19,7 +19,10 @@ export type Person = {
 	created_at: string;
 };
 
-export const isBirthday = (s: unknown): s is string => typeof s === 'string' && (isIsoDate(s) || (/^--\d{2}-\d{2}$/.test(s) && isIsoDate(`2000${s.slice(1)}`)));
+export function isBirthday(s: unknown): s is string {
+	if (typeof s !== 'string') return false;
+	return isIsoDate(s) || (/^--\d{2}-\d{2}$/.test(s) && isIsoDate(`2000${s.slice(1)}`));
+}
 
 /** Days until the next birthday (0 = today), or null. */
 export function birthdayIn(birthday: string | null, today: string): number | null {
