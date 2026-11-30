@@ -1,7 +1,7 @@
 // A capture is one thing the owner said or typed. Saving it writes the journal
 // page at once, in their own words (senate D1, D2). The AI then works in the
 // background: sorting what it noticed, and proposing small tidy-ups to the page.
-import { todayIn } from '$lib/time';
+import { addDays, localHour, todayIn } from '$lib/time';
 import { DEFAULT_CHAT_MODEL, type AiRunner } from './ai';
 import { CLEAN_MODEL } from './ai';
 import { CLEAN_VERSION, cleanWithAi, mechanicalClean, titleFrom } from './clean';
@@ -87,7 +87,8 @@ export async function createCapture(
 	const id = newId();
 	const journalId = newId();
 	const at = nowIso(now);
-	const date = input.date ?? todayIn(tz, now);
+	// Before 04:00 still belongs to the day that is ending, as on Today and in the check-in.
+	const date = input.date ?? (localHour(tz, now) < 4 ? addDays(todayIn(tz, now), -1) : todayIn(tz, now));
 	const body = mechanicalClean(input.raw_input);
 	const title = titleFrom(input.raw_input) || date;
 	try {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withUnit } from '../habits/words';
 	import { monthLabel } from '$lib/dates';
 	import EmptyState from '$lib/components/ui/EmptyState.svelte';
 	import PageHeader from '$lib/components/ui/PageHeader.svelte';
@@ -72,7 +73,7 @@
 					<ul class="rows">
 						{#each r.stats.goals as g, i (i)}
 							<li class="flex min-h-11 items-center justify-between gap-3 py-2 text-sm">
-								<span class="min-w-0 break-words">{g.title}</span><span class="shrink-0 text-muted tabular-nums">{num(g.from)} → {num(g.to)}{g.unit ? ` ${g.unit}` : ''}</span>
+								<span class="min-w-0 break-words">{g.title}</span><span class="shrink-0 text-muted tabular-nums">{withUnit(g.from, g.unit)} → {withUnit(g.to, g.unit)}</span>
 							</li>
 						{/each}
 					</ul>

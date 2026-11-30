@@ -1,7 +1,7 @@
 // Sorting: what an entry contains (tasks, habit check-ins, ideas…). It reads
 // the raw words and never writes the journal page itself (senate D1, D5, D7).
 import { EXTRACTION_SCHEMA } from '$lib/extraction-schema';
-import { isIsoDate, nowLocalLabel, todayIn } from '$lib/time';
+import { addDays, isIsoDate, nowLocalLabel, todayIn, weekdayName } from '$lib/time';
 import { runJson, type AiRunner } from './ai';
 
 export const AI_KINDS = ['task', 'goal', 'habit', 'habit_checkin', 'event', 'person_note', 'idea', 'memory', 'note'] as const;
@@ -97,10 +97,19 @@ function safeEntry(raw: string): string {
 	return raw.replace(/<<<ENTRY|ENTRY>>>/g, (m) => m.replace(/[<>]/g, ''));
 }
 
+/** "Tuesday 2026-12-01 (today)" and the seven days after it, so the model never does date sums. */
+function nextDays(today: string): string {
+	return Array.from({ length: 8 }, (_, i) => {
+		const d = addDays(today, i);
+		return `${weekdayName(d)} ${d}${i === 0 ? ' (today)' : i === 1 ? ' (tomorrow)' : ''}`;
+	}).join('\n');
+}
+
 export function buildUserMessage(raw: string, ctx: ExtractContext, answers: string[]): string {
 	const list = <T>(rows: T[], f: (r: T) => string) => (rows.length ? rows.map(f).join('\n') : '(none)');
 	const parts = [
 		`Now: ${ctx.now} (${ctx.timezone})`,
+		`The next days, for resolving "Wednesday", "next Friday" etc.:\n${nextDays(ctx.today)}`,
 		`Open tasks:\n${list(ctx.tasks, (t) => `[${t.id}] ${t.title}${t.due_date ? ` (due ${t.due_date})` : ''}`)}`,
 		`Active goals:\n${list(ctx.goals, (g) => `[${g.id}] ${g.title}`)}`,
 		`Habits:\n${list(ctx.habits, (h) => `[${h.id}] ${h.name}`)}`,

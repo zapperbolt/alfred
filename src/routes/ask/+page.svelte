@@ -3,6 +3,7 @@
 	import { api } from '$lib/client/api';
 	import { shortDate } from '$lib/dates';
 	import { renderMarkdownSafe } from '$lib/markdown';
+	import Icon from '$lib/components/ui/Icon.svelte';
 	import EmptyState from '$lib/components/ui/EmptyState.svelte';
 	import PageHeader from '$lib/components/ui/PageHeader.svelte';
 	import Section from '$lib/components/ui/Section.svelte';
@@ -44,6 +45,12 @@
 		person: 'Person',
 		event: 'Event'
 	};
+	const SUGGESTIONS = [
+		'What ideas did I have last month?',
+		'What has been bothering me lately?',
+		'What did I say I wanted to achieve?',
+		'What books did I want to read?'
+	];
 	function isDate(d: string) {
 		return /^\d{4}-\d{2}-\d{2}$/.test(d);
 	}
@@ -115,5 +122,18 @@
 		</Section>
 	{:else if data.q.trim()}
 		<EmptyState text="Nothing in your words matches that yet." />
+	{:else if !answer && !busy}
+		<Section title="Try asking">
+			<ul class="rows">
+				{#each SUGGESTIONS as s (s)}
+					<li>
+						<button type="button" class="row w-full text-left" onclick={() => ((q = s), void askAlfred())}>
+							<span class="min-w-0 flex-1 leading-snug">{s}</span>
+							<Icon name="right" size={18} class="shrink-0 text-faint" />
+						</button>
+					</li>
+				{/each}
+			</ul>
+		</Section>
 	{/if}
 </main>

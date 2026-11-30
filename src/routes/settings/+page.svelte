@@ -87,7 +87,7 @@
 		}
 	}
 	const HOURS = Array.from({ length: 24 }, (_, h) => ({ h, label: `${String(h).padStart(2, '0')}:00` }));
-	const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'not yet');
+	const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: page.data.timezone ?? undefined }) : 'not yet');
 </script>
 
 <svelte:head><title>Settings · Alfred</title></svelte:head>

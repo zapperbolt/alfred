@@ -164,11 +164,11 @@
 			{#if t.due_date}<span class="shrink-0 text-xs text-muted">{shortDate(t.due_date)}</span>{/if}
 		</div>
 		{#if before && openId !== t.id}
-			<div class="no-scrollbar flex gap-2 overflow-x-auto pb-3 pl-9" role="group" aria-label="Move {t.title}">
-				<button type="button" class="chip" onclick={() => save(t, 'due_date', q.today)}>Today</button>
-				<button type="button" class="chip" onclick={() => save(t, 'due_date', q.tomorrow)}>Tomorrow</button>
-				<button type="button" class="chip" onclick={() => save(t, 'due_date', null)}>Someday</button>
-				<button type="button" class="chip" onclick={() => drop(t)}>Drop</button>
+			<div class="grid grid-cols-4 gap-1.5 pb-3 pl-9" role="group" aria-label="Move {t.title}">
+				<button type="button" class="chip justify-center px-1 text-[0.8125rem]" onclick={() => save(t, 'due_date', q.today)}>Today</button>
+				<button type="button" class="chip justify-center px-1 text-[0.8125rem]" onclick={() => save(t, 'due_date', q.tomorrow)}>Tomorrow</button>
+				<button type="button" class="chip justify-center px-1 text-[0.8125rem]" onclick={() => save(t, 'due_date', null)}>Someday</button>
+				<button type="button" class="chip justify-center px-1 text-[0.8125rem]" onclick={() => drop(t)}>Drop</button>
 			</div>
 		{/if}
 		{#if openId === t.id}

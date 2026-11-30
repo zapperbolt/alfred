@@ -113,7 +113,7 @@
 				{#each data.values as v (v.date)}
 					<li class="row justify-between text-sm">
 						<span class="text-muted">{shortDate(v.date)}</span>
-						<span class="tabular-nums">{fmt(v.value)} {h.unit}{#if h.target_value !== null}<span class="text-muted"> / {fmt(h.target_value)}</span>{/if}</span>
+						<span class="tabular-nums">{fmt(v.value)}{#if h.target_value !== null}<span class="text-muted"> / {fmt(h.target_value)}</span>{/if} <span class="text-muted">{h.unit}</span></span>
 					</li>
 				{/each}
 			</ul>

@@ -135,18 +135,12 @@
 	<li>
 		<div class="row {off ? 'opacity-55' : ''}">
 			{#if h.unit}
-				<label class="flex h-11 shrink-0 items-center gap-1 rounded-xl border border-line bg-card pr-2.5 pl-1 focus-within:outline-2 focus-within:outline-accent">
-					<input
-						type="text"
-						inputmode="decimal"
-						class="h-full w-12 bg-transparent text-center text-base tabular-nums outline-none"
-						value={h.valueToday ?? ''}
-						placeholder="–"
-						aria-label="{h.name} today, in {h.unit}"
-						onchange={(e) => logValue(h, e.currentTarget)}
-					/>
-					<span class="max-w-24 truncate text-xs whitespace-nowrap text-muted">{h.unit}{h.target_value !== null ? ` / ${fmt(h.target_value)}` : ''}</span>
-				</label>
+				<!-- Same slot as the tick, so every name lines up; the number is logged on the line below. -->
+				<span class="-m-2.5 flex h-11 w-11 shrink-0 items-center justify-center" aria-hidden="true">
+					<span class="flex h-[22px] w-[22px] items-center justify-center rounded-full border-[1.5px] {h.doneToday ? 'border-accent bg-accent text-page' : 'border-faint'}">
+						{#if h.doneToday}<Icon name="check" size={14} />{/if}
+					</span>
+				</span>
 			{:else}
 				<Check checked={h.doneToday} label="Done today: {h.name}" onclick={() => tick(h)} />
 			{/if}
@@ -161,8 +155,24 @@
 			</a>
 			{@render strip(h)}
 		</div>
+		{#if h.unit && !off}
+			<div class="-mt-1 pb-3 pl-9">
+				<label class="flex h-10 w-fit items-center gap-1.5 rounded-xl border border-line bg-card pr-3 pl-1 focus-within:outline-2 focus-within:outline-accent">
+					<input
+						type="text"
+						inputmode="decimal"
+						class="h-full w-14 bg-transparent text-center text-base tabular-nums outline-none"
+						value={h.valueToday ?? ''}
+						placeholder="–"
+						aria-label="{h.name} today, in {h.unit}"
+						onchange={(e) => logValue(h, e.currentTarget)}
+					/>
+					<span class="max-w-40 truncate text-sm whitespace-nowrap text-muted">{h.target_value !== null ? `of ${fmt(h.target_value)} ` : ''}{h.unit} today</span>
+				</label>
+			</div>
+		{/if}
 		{#if h.minimum && !h.doneToday && !off}
-			<div class="-mt-1 pb-3 {h.unit ? '' : 'pl-9'}">
+			<div class="-mt-1 pb-3 pl-9">
 				<button type="button" class="chip max-w-full" disabled={busy[h.id]} onclick={() => tick(h, true)}><span class="truncate">Did the small version: {h.minimum}</span></button>
 			</div>
 		{/if}

@@ -3,6 +3,7 @@
 	// your energy. One screen at a time, each skippable, about a minute.
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError } from '$lib/client/api';
+	import { focusOnMount } from '$lib/client/focus';
 	import Icon from './ui/Icon.svelte';
 
 	type Candidate = { id: string; title: string; due_date: string | null };
@@ -110,7 +111,7 @@
 					<p class="eyebrow">Before you start</p>
 					<h1 class="text-[1.75rem]">What could get in the way?</h1>
 					<p class="-mt-3 text-muted">Your phone, a mood, a person, a plan. Naming it takes some of its power away.</p>
-					<textarea class="field prose-page min-h-36 text-[1.0625rem]" bind:value={obstacle} placeholder="Optional" aria-label="What could get in the way"></textarea>
+					<textarea use:focusOnMount class="field prose-page min-h-36 text-[1.0625rem]" bind:value={obstacle} placeholder="Optional" aria-label="What could get in the way"></textarea>
 				{:else}
 					<p class="eyebrow">Last one</p>
 					<h1 class="text-[1.75rem]">How's your energy?</h1>

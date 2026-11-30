@@ -7,11 +7,10 @@
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import PageHeader from '$lib/components/ui/PageHeader.svelte';
 	import Section from '$lib/components/ui/Section.svelte';
-	import { fmt, readNumber, sentence } from '../../habits/words';
+	import { fmt, readNumber, sentence, withUnit } from '../../habits/words';
 
 	let { data } = $props();
 	const g = $derived(data.goal);
-	const unitText = $derived(g.unit ? ` ${g.unit}` : '');
 
 	let error = $state('');
 	let step = $state('');
@@ -132,7 +131,7 @@
 			points: pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '),
 			last: pts[pts.length - 1],
 			targetY: g.target_value !== null ? y(g.target_value) : null,
-			label: `${log.length} readings from ${shortDate(log[0].date)} to ${shortDate(log[log.length - 1].date)}: ${fmt(values[0])} to ${fmt(values[values.length - 1])}${unitText}${g.target_value !== null ? `, aiming for ${fmt(g.target_value)}${unitText}` : ''}.`
+			label: `${log.length} readings from ${shortDate(log[0].date)} to ${shortDate(log[log.length - 1].date)}: ${withUnit(values[0], g.unit)} to ${withUnit(values[values.length - 1], g.unit)}${g.target_value !== null ? `, aiming for ${withUnit(g.target_value, g.unit)}` : ''}.`
 		};
 	});
 
@@ -149,11 +148,11 @@
 			<div class="flex items-end justify-between gap-4">
 				<div class="flex flex-col">
 					<span class="eyebrow">Now</span>
-					<span class="serif text-4xl leading-tight tabular-nums">{g.current !== null ? fmt(g.current) : '–'}<span class="text-lg text-muted">{unitText}</span></span>
+					<span class="serif text-4xl leading-tight tabular-nums">{g.current !== null ? withUnit(g.current, g.unit) : '–'}</span>
 				</div>
 				<div class="flex flex-col items-end text-sm">
 					<span class="eyebrow">Aiming for</span>
-					<span class="tabular-nums">{fmt(g.target_value ?? 0)}{unitText}</span>
+					<span class="tabular-nums">{withUnit(g.target_value ?? 0, g.unit)}</span>
 				</div>
 			</div>
 			{#if g.progress !== null}
@@ -161,7 +160,7 @@
 					<span class="block h-full rounded-full bg-accent" style="width: {Math.round(g.progress * 100)}%"></span>
 				</span>
 			{/if}
-			{#if g.start_value !== null}<p class="text-xs text-muted">Started at {fmt(g.start_value)}{unitText}</p>{/if}
+			{#if g.start_value !== null}<p class="text-xs text-muted">Started at {withUnit(g.start_value, g.unit)}</p>{/if}
 			{#if chart}
 				<svg viewBox="0 0 {W} {H}" class="h-auto w-full" role="img" aria-label={chart.label}>
 					{#if chart.targetY !== null}
@@ -198,7 +197,7 @@
 				<span class="label">Add reading</span>
 				<div class="flex gap-2">
 					<input class="field w-28 shrink-0" inputmode="decimal" bind:value={reading} placeholder={g.unit ?? 'Value'} aria-label="Reading{g.unit ? ` in ${g.unit}` : ''}" />
-					<input class="field min-w-0 flex-1" bind:value={note} placeholder="Note (optional)" aria-label="Note" />
+					<input class="field min-w-0 flex-1" bind:value={note} placeholder="Note" aria-label="Note" />
 					<button class="btn-ghost w-12 shrink-0 px-0" disabled={!reading.trim()} aria-label="Add reading"><Icon name="plus" /></button>
 				</div>
 			</form>
@@ -211,7 +210,7 @@
 						<li class="row">
 							<span class="w-24 shrink-0 text-sm text-muted">{shortDate(l.date)}</span>
 							<span class="flex min-w-0 flex-1 flex-col">
-								<span class="tabular-nums">{fmt(l.value)}{unitText}</span>
+								<span class="tabular-nums">{withUnit(l.value, g.unit)}</span>
 								{#if l.note}<span class="truncate text-xs text-muted">{l.note}</span>{/if}
 							</span>
 							<button

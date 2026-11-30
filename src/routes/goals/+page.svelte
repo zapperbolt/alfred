@@ -8,7 +8,7 @@
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import PageHeader from '$lib/components/ui/PageHeader.svelte';
 	import Section from '$lib/components/ui/Section.svelte';
-	import { fmt, readNumber, sentence } from '../habits/words';
+	import { withUnit, fmt, readNumber, sentence } from '../habits/words';
 
 	let { data } = $props();
 	type Goal = (typeof data.goals)[number];
@@ -142,8 +142,8 @@
 						{#if g.measured}
 							<span class="mt-1 flex items-baseline justify-between gap-3 text-sm">
 								<span class="tabular-nums">
-									{#if g.current !== null}{fmt(g.current)}{:else if g.start_value !== null}{fmt(g.start_value)}{:else}–{/if}
-									<span class="text-muted">→ {fmt(g.target_value ?? 0)}{g.unit ? ` ${g.unit}` : ''}</span>
+									{#if g.current !== null}{withUnit(g.current, g.unit)}{:else if g.start_value !== null}{withUnit(g.start_value, g.unit)}{:else}–{/if}
+									<span class="text-muted">→ {withUnit(g.target_value ?? 0, g.unit)}</span>
 								</span>
 								{#if g.current === null}<span class="text-xs text-muted">No readings yet</span>{/if}
 							</span>

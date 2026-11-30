@@ -25,6 +25,7 @@
 	const priorities = $derived(data.morning.day?.priorities ?? []);
 	const openCheckin = () => checkin.show(data.date, data.intention?.body ?? null, priorities.map((p) => ({ ...p })));
 	const candidates = $derived([...data.overdue, ...data.openToday]);
+	let showAllBefore = $state(false);
 
 	// Each check-in opens itself once: the morning one before noon, the evening one after 18:00.
 	$effect(() => {
@@ -215,21 +216,24 @@
 	{#if data.overdue.length}
 		<Section title="From before">
 			<ul class="rows">
-				{#each data.overdue as t (t.id)}
+				{#each showAllBefore ? data.overdue : data.overdue.slice(0, 3) as t (t.id)}
 					<li class="flex flex-col gap-2 py-3">
 						<span class="flex items-baseline justify-between gap-3">
 							<span class="min-w-0 leading-snug break-words">{t.title}</span>
 							<span class="shrink-0 text-xs text-muted">{shortDate(t.due_date ?? data.today)}</span>
 						</span>
-						<span class="grid grid-cols-4 gap-2" role="group" aria-label="Move {t.title}">
-							<button type="button" class="chip justify-center px-1" disabled={busy[t.id]} onclick={() => setTask(t.id, { due_date: data.today })}>Today</button>
-							<button type="button" class="chip justify-center px-1" disabled={busy[t.id]} onclick={() => setTask(t.id, { due_date: addDays(data.today, 1) })}>Tomorrow</button>
-							<button type="button" class="chip justify-center px-1" disabled={busy[t.id]} onclick={() => setTask(t.id, { due_date: null })}>Someday</button>
-							<button type="button" class="chip justify-center px-1" disabled={busy[t.id]} onclick={() => drop(t.id)}>Drop</button>
+						<span class="grid grid-cols-4 gap-1.5" role="group" aria-label="Move {t.title}">
+							<button type="button" class="chip justify-center px-1 text-[0.8125rem]" disabled={busy[t.id]} onclick={() => setTask(t.id, { due_date: data.today })}>Today</button>
+							<button type="button" class="chip justify-center px-1 text-[0.8125rem]" disabled={busy[t.id]} onclick={() => setTask(t.id, { due_date: addDays(data.today, 1) })}>Tomorrow</button>
+							<button type="button" class="chip justify-center px-1 text-[0.8125rem]" disabled={busy[t.id]} onclick={() => setTask(t.id, { due_date: null })}>Someday</button>
+							<button type="button" class="chip justify-center px-1 text-[0.8125rem]" disabled={busy[t.id]} onclick={() => drop(t.id)}>Drop</button>
 						</span>
 					</li>
 				{/each}
 			</ul>
+			{#if data.overdue.length > 3 && !showAllBefore}
+				<button type="button" class="btn-text self-start" onclick={() => (showAllBefore = true)}>Show {data.overdue.length - 3} more</button>
+			{/if}
 		</Section>
 	{/if}
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError } from '$lib/client/api';
 	import NoticedChips from '$lib/components/NoticedChips.svelte';
@@ -20,7 +21,7 @@
 		person: (id) => `/people/${id}`
 	};
 	const KIND_WORD: Record<string, string> = { task: 'Task', goal: 'Goal', habit: 'Habit', habit_log: 'Habit, done', note: 'Note', event: 'Event', person: 'Person' };
-	const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+	const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: page.data.timezone ?? undefined });
 
 	let busy = $state(false);
 	let error = $state('');

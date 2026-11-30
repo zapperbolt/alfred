@@ -105,7 +105,7 @@
 				<li>
 					<a href="/people/{p.id}" class="row">
 						<span class="flex min-w-0 flex-1 flex-col">
-							<span class="truncate leading-snug"><span class="font-medium">{p.name}</span>{#if p.relation}<span class="text-muted"> · {p.relation}</span>{/if}</span>
+							<span class="truncate leading-snug"><span class="font-medium">{p.name}</span>{#if p.relation}<span class="text-muted">{` · ${p.relation}`}</span>{/if}</span>
 							{#if bday || contact}
 								<span class="truncate text-xs text-muted">
 									{bday}{#if bday && contact}{' · '}{/if}{#if contact}<span class={p.overdue ? 'text-accent' : ''}>{contact}</span>{/if}

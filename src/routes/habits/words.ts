@@ -44,3 +44,12 @@ export function readNumber(raw: string): number | null | undefined {
 	const n = Number(s);
 	return Number.isFinite(n) ? n : undefined;
 }
+
+const CURRENCY = /^(\$|S\$|US\$|A\$|£|€|¥|₹|₩|RM|Rp|฿|₱|HK\$|NZ\$)$/i;
+
+/** 820 with "$" → "$820"; 72 with "kg" → "72 kg"; no unit → "72". */
+export function withUnit(n: number, unit: string | null | undefined): string {
+	const u = unit?.trim();
+	if (!u) return fmt(n);
+	return CURRENCY.test(u) ? `${u}${fmt(n)}` : `${fmt(n)} ${u}`;
+}
