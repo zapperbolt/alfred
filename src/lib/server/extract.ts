@@ -79,7 +79,7 @@ Rules:
 - clarifying_question: only when a wrong guess would file something wrongly. Otherwise null.
 - entry_type labels the whole entry: reflection, event, gratitude, win, struggle or other.
 - summary: one plain sentence to the user, e.g. "You mentioned two things to do."
-- Fields that do not apply are null; tags may be [].
+- Leave out any field that does not apply. Keep details short or empty.
 
 Example A. Entry: "ugh long day. need to email Priya the deck by thursday and book the dentist next week sometime"
 → two tasks: "Email Priya the deck" (due the coming Thursday), "Book the dentist" (no date). entry_type "struggle". No question.
@@ -184,6 +184,6 @@ export function extract(ai: AiRunner, kv: KVNamespace, model: string, raw: strin
 	return runJson<Proposal>(ai, kv, model, SYSTEM_PROMPT, buildUserMessage(raw, ctx, answers), EXTRACTION_SCHEMA, (v) => validateProposal(v, ctx), {
 		now,
 		use: 'sort',
-		maxTokens: 1200
+		maxTokens: 2200
 	});
 }

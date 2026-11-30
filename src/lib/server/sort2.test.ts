@@ -117,3 +117,10 @@ describe('filing the new kinds', () => {
 		expect(await db.prepare('SELECT target_value, unit, start_value FROM goals').first()).toEqual({ target_value: 2000, unit: '$', start_value: null });
 	});
 });
+
+describe('short answers', () => {
+	it('accepts an item that leaves out every field that does not apply', () => {
+		const p = validateProposal({ summary: 's', entry_type: 'reflection', items: [{ kind: 'task', title: 'Submit lab report', intent: 'commitment', due_date: '2026-12-04' }] }, ctx)!;
+		expect(p.items[0]).toMatchObject({ kind: 'task', title: 'Submit lab report', due_date: '2026-12-04', time: null, person: null, amount: null, tags: [], details: '', include: true });
+	});
+});

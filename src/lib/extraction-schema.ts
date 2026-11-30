@@ -34,7 +34,8 @@ export const EXTRACTION_SCHEMA = {
 					related_habit_id: nullable({ type: 'string' }),
 					duplicate_of_id: nullable({ type: 'string' })
 				},
-				required: ['kind', 'title', 'details', 'intent', 'due_date', 'time', 'person', 'amount', 'unit', 'priority', 'project', 'horizon', 'frequency', 'entry_date', 'tags', 'related_goal_id', 'related_habit_id', 'duplicate_of_id']
+				// Only what every item needs; the model leaves out fields that do not apply, which keeps answers short and fast.
+				required: ['kind', 'title', 'intent']
 			}
 		},
 		clarifying_question: nullable({ type: 'string' })
