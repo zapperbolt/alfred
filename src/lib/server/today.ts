@@ -1,12 +1,13 @@
 // Today is a page, not a dashboard (senate D12): the date, one prompt, the mic,
 // and below the fold a few quiet things. No streaks, no red counts.
 import { promptFor } from '$lib/prompts';
-import { addDays, daysBetween, localHour, todayIn } from '$lib/time';
+import { addDays, daysBetween, localHour, todayIn, weekStart } from '$lib/time';
 import { getSettings, parseJson } from './db';
 import { listHabits } from './records/habits';
 import { onThisDay } from './records/journal';
 import { listNotes } from './records/notes';
 import { listTasks } from './records/tasks';
+import { checkinStatus, lastNightDifferently } from './checkin';
 import { intentionFor, isWeekReviewTime, latestPageToday, nextFollowUp, weekInWords } from './rituals';
 
 export type TodayMode = 'morning' | 'day' | 'evening';
@@ -51,9 +52,23 @@ export async function loadToday(db: D1Database, tz: string, now: Date = new Date
 		? await db.prepare("SELECT id, date, body FROM journal WHERE quick = 0 AND type != 'intention' ORDER BY date DESC, created_at DESC").first<{ id: string; date: string; body: string }>()
 		: null;
 
+	// The morning overview (owner's decision, 2026-11-30): what's possible today, never misses.
+	const daysLeft = 7 - daysBetween(weekStart(today), today);
+	const overview =
+		mode === 'morning'
+			? {
+					habitsToGo: habits
+						.map((h) => ({ id: h.id, name: h.name, left: Math.min(daysLeft, h.week.target - h.week.done) }))
+						.filter((h) => h.left > 0),
+					fromLastNight: await lastNightDifferently(db, today)
+				}
+			: null;
+
 	return {
 		date,
 		today,
+		overview,
+		checkin: await checkinStatus(db, tz, now),
 		greeting,
 		mode,
 		prompt: promptFor(mode === 'evening' ? 'evening' : 'morning', date),

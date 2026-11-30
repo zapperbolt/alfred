@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createTask, listTasks } from './records/tasks';
 import { testDb } from './testdb';
+import { saveCheckin } from './checkin';
 import { loadToday } from './today';
 
 const TZ = 'Asia/Singapore';
@@ -71,6 +72,23 @@ describe('loadToday', () => {
 		expect(t.date).toBe('2026-11-30');
 		expect(t.today).toBe('2026-12-01');
 		expect(t.habits[0].doneToday).toBe(false); // yesterday's tick is not today's
+	});
+	it('morning overview: habits still to do this week, and last night’s "do differently"', async () => {
+		const db = testDb();
+		await seed(db);
+		await db.prepare("INSERT INTO habits (id, name, target_per_week, created_at) VALUES ('g', 'Gym', 3, 'x'), ('r', 'Read', 1, 'x')").run();
+		await db.prepare("INSERT INTO habit_log (id, habit_id, date, created_at) VALUES ('l1', 'g', '2026-11-30', 'x'), ('l2', 'r', '2026-11-30', 'x')").run();
+		await saveCheckin(db, { date: '2026-11-30', answers: { day: 'ok', differently: 'sleep before midnight' } }, TZ, at('2026-11-30T22:00:00'));
+		const t = await loadToday(db, TZ, at('2026-12-01T08:00:00'));
+		expect(t.overview!.habitsToGo).toEqual([{ id: 'g', name: 'Gym', left: 2 }]);
+		expect(t.overview!.fromLastNight?.text).toBe('sleep before midnight');
+		expect((await loadToday(db, TZ, at('2026-12-01T13:00:00'))).overview).toBeNull();
+	});
+	it('tells Today whether the evening check-in is due', async () => {
+		const db = testDb();
+		await seed(db);
+		expect((await loadToday(db, TZ, at('2026-11-30T19:00:00'))).checkin).toBe('due');
+		expect((await loadToday(db, TZ, at('2026-11-30T09:00:00'))).checkin).toBe('not_yet');
 	});
 	it('a brand-new Alfred is not "welcome back"', async () => {
 		const db = testDb();
