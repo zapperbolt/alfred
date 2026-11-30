@@ -4,7 +4,8 @@
 @source not "./lib/server";
 @source not "./lib/markdown.ts";
 
-/* Alfred is a quiet page, not a dashboard: warm paper, ink, one candle-like accent. */
+/* Alfred is a quiet page, not a dashboard: warm paper, ink, one candle-like accent.
+   Spacing follows a 4px scale; every section, list and control shares one style. */
 @theme {
 	--color-page: #f6f3ee;
 	--color-card: #fffdf9;
@@ -14,7 +15,7 @@
 	--color-faint: #b9b1a6;
 	--color-well: #efe9df;
 	--color-accent: #a8692f;
-	--color-accent-soft: #f1e3d2;
+	--color-accent-soft: #f3e6d6;
 	--font-sans: 'Instrument Sans Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 	--font-display: 'Fraunces Variable', Georgia, serif;
 }
@@ -23,13 +24,13 @@
 	:root {
 		--color-page: #141311;
 		--color-card: #1c1a17;
-		--color-line: #2c2924;
+		--color-line: #2e2a25;
 		--color-ink: #ece6dc;
 		--color-muted: #9d958a;
 		--color-faint: #5f584f;
-		--color-well: #24211d;
+		--color-well: #25221e;
 		--color-accent: #d89b5f;
-		--color-accent-soft: #33271b;
+		--color-accent-soft: #34281c;
 	}
 }
 
@@ -40,8 +41,10 @@ body {
 	font-family: var(--font-sans);
 	-webkit-font-smoothing: antialiased;
 	-webkit-tap-highlight-color: transparent;
+	font-size: 16px;
 }
 
+/* ── type ─────────────────────────────────────────────────────────────── */
 h1,
 h2,
 .serif {
@@ -49,14 +52,25 @@ h2,
 	font-variation-settings: 'SOFT' 60;
 }
 h1 {
+	font-size: 2rem;
+	line-height: 1.15;
 	font-weight: 600;
 	letter-spacing: -0.02em;
 }
 h2 {
+	font-size: 1.125rem;
+	line-height: 1.3;
 	font-weight: 600;
 	letter-spacing: -0.01em;
 }
-
+.eyebrow {
+	font-size: 0.75rem;
+	line-height: 1rem;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--color-muted);
+}
 /* The written page: the owner's words, generously set. */
 .prose-page {
 	font-family: var(--font-display);
@@ -68,37 +82,107 @@ h2 {
 	white-space: pre-wrap;
 }
 
+/* ── layout ───────────────────────────────────────────────────────────── */
+/* Every page: one column, even gutters, and room for the mic button at the bottom. */
+.page {
+	margin-inline: auto;
+	max-width: 36rem;
+	padding: max(1.5rem, env(safe-area-inset-top)) 1.25rem calc(8rem + env(safe-area-inset-bottom));
+	display: flex;
+	flex-direction: column;
+	gap: 2rem;
+}
+@media (min-width: 768px) {
+	.page {
+		padding-bottom: 6rem;
+		padding-top: 3rem;
+	}
+}
 .card {
 	background: var(--color-card);
 	border: 1px solid var(--color-line);
 	border-radius: 1.25rem;
+	padding: 1.25rem;
 }
+/* A list of rows with hairlines between them, edge to edge inside its section. */
+.rows > * + * {
+	border-top: 1px solid var(--color-line);
+}
+.row {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	min-height: 3.25rem;
+	padding-block: 0.5rem;
+}
+.no-scrollbar {
+	scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+	display: none;
+}
+
+/* ── controls ─────────────────────────────────────────────────────────── */
 .field {
 	display: block;
 	width: 100%;
-	margin-top: 0.375rem;
-	padding: 0.625rem 0.875rem;
+	height: 3rem;
+	padding: 0 1rem;
 	border-radius: 0.875rem;
 	border: 1px solid var(--color-line);
-	background: var(--color-page);
+	background: var(--color-card);
 	color: var(--color-ink);
 	font-size: 1rem;
 }
-.field:focus {
+textarea.field {
+	height: auto;
+	min-height: 7rem;
+	padding: 0.875rem 1rem;
+	line-height: 1.55;
+	resize: vertical;
+}
+select.field {
+	appearance: none;
+	background-image: linear-gradient(45deg, transparent 50%, var(--color-muted) 50%), linear-gradient(135deg, var(--color-muted) 50%, transparent 50%);
+	background-position:
+		calc(100% - 1.25rem) 50%,
+		calc(100% - 0.875rem) 50%;
+	background-size: 0.375rem 0.375rem;
+	background-repeat: no-repeat;
+	padding-right: 2.5rem;
+}
+.field:focus,
+.field:focus-visible {
 	outline: 2px solid var(--color-accent);
 	outline-offset: 1px;
 }
+.label {
+	display: block;
+	margin-bottom: 0.375rem;
+	font-size: 0.875rem;
+	font-weight: 500;
+	color: var(--color-muted);
+}
+
 .btn,
 .btn-ghost {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	gap: 0.5rem;
-	padding: 0.625rem 1.125rem;
+	height: 3rem;
+	padding: 0 1.25rem;
 	border-radius: 999px;
 	font-weight: 600;
 	font-size: 0.9375rem;
-	transition: opacity 0.15s;
+	white-space: nowrap;
+	transition:
+		opacity 0.15s,
+		transform 0.1s;
+}
+.btn:active,
+.btn-ghost:active {
+	transform: scale(0.98);
 }
 .btn {
 	background: var(--color-ink);
@@ -110,14 +194,73 @@ h2 {
 }
 .btn:disabled,
 .btn-ghost:disabled {
-	opacity: 0.5;
+	opacity: 0.45;
+}
+/* A quiet text action with a full-size tap area. */
+.btn-text {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.75rem;
+	padding-inline: 0.25rem;
+	font-size: 0.875rem;
+	font-weight: 500;
+	color: var(--color-muted);
+}
+.btn-text:hover {
+	color: var(--color-ink);
+}
+.btn-text.accent {
+	color: var(--color-accent);
 }
 
-button,
-[role='button'],
-a,
-input,
-select,
-textarea {
-	min-height: 44px;
+/* Pill chips: one height everywhere. */
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	height: 2.25rem;
+	padding: 0 0.875rem;
+	border-radius: 999px;
+	border: 1px solid var(--color-line);
+	background: var(--color-card);
+	font-size: 0.875rem;
+	white-space: nowrap;
+}
+.chip[aria-pressed='true'],
+.chip.on {
+	border-color: var(--color-accent);
+	background: var(--color-accent-soft);
+}
+
+/* Segmented control: equal widths, one line, never scrolls. */
+.seg {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: 1fr;
+	gap: 0.25rem;
+	padding: 0.25rem;
+	border-radius: 999px;
+	background: var(--color-well);
+}
+.seg > * {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 2.25rem;
+	border-radius: 999px;
+	font-size: 0.875rem;
+	font-weight: 500;
+	color: var(--color-muted);
+	white-space: nowrap;
+}
+.seg > [aria-current='page'],
+.seg > [aria-pressed='true'] {
+	background: var(--color-card);
+	color: var(--color-ink);
+	box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
 }
