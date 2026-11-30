@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import { createTask, listTasks } from './records/tasks';
+import { testDb } from './testdb';
+import { loadToday } from './today';
+
+const TZ = 'Asia/Singapore';
+const at = (sgt: string) => new Date(new Date(`${sgt}+08:00`).toISOString());
+
+async function seed(db: D1Database, lastCapture = '2026-11-29T12:00:00Z') {
+	await db.prepare('INSERT OR IGNORE INTO settings (id, last_capture_at) VALUES (1, ?)').bind(lastCapture).run();
+}
+
+describe('loadToday', () => {
+	it('morning at 08:00 Singapore: greeting, morning prompt, yesterday reflection', async () => {
+		const db = testDb();
+		await seed(db);
+		await db.prepare("INSERT INTO reflections (date, learnings, briefing, generated_at) VALUES ('2026-11-29', 'L', 'B', 'x')").run();
+		const t = await loadToday(db, TZ, at('2026-11-30T08:00:00'));
+		expect(t.greeting).toBe('Good morning');
+		expect(t.mode).toBe('morning');
+		expect(t.reflection).toEqual({ learnings: 'L', briefing: 'B' });
+		expect(t.date).toBe('2026-11-30');
+	});
+	it('evening mode from 18:00 Singapore, until 04:00', async () => {
+		const db = testDb();
+		await seed(db);
+		expect((await loadToday(db, TZ, at('2026-11-30T18:00:00'))).mode).toBe('evening');
+		expect((await loadToday(db, TZ, at('2026-12-01T01:30:00'))).mode).toBe('evening');
+		expect((await loadToday(db, TZ, at('2026-11-30T13:00:00'))).mode).toBe('day');
+	});
+	it("today's tasks are the Today list; Important is only pinned notes", async () => {
+		const db = testDb();
+		await seed(db);
+		const now = at('2026-11-30T09:00:00');
+		await createTask(db, { title: 'due', due_date: '2026-11-30' }, now);
+		await createTask(db, { title: 'later', due_date: '2026-12-09' }, now);
+		await db.prepare("INSERT INTO notes (id, title, pinned, created_at) VALUES ('n1', 'pinned', 1, 'x'), ('n2', 'loose', 0, 'x')").run();
+		const t = await loadToday(db, TZ, now);
+		expect(t.tasks.map((x) => x.id)).toEqual((await listTasks(db, 'today', '2026-11-30')).map((x) => x.id));
+		expect(t.important.map((n) => n.title)).toEqual(['pinned']);
+	});
+	it('"Alfred noticed" counts what waits for a tap in the last 48 hours', async () => {
+		const db = testDb();
+		await seed(db);
+		const ins = (id: string, status: string, created: string) =>
+			db.prepare("INSERT INTO captures (id, client_id, raw_input, source, status, created_at) VALUES (?, ?, 'x', 'text', ?, ?)").bind(id, id, status, created).run();
+		await ins('a', 'review', '2026-11-30T00:00:00Z');
+		await ins('b', 'question', '2026-11-29T10:00:00Z');
+		await ins('c', 'filed', '2026-11-30T00:00:00Z');
+		await ins('d', 'review', '2026-11-25T00:00:00Z');
+		expect((await loadToday(db, TZ, at('2026-11-30T09:00:00'))).noticedCount).toBe(2);
+	});
+	it('welcome back hides overdue', async () => {
+		const db = testDb();
+		await seed(db, '2026-11-25T12:00:00Z');
+		const now = at('2026-11-30T09:00:00');
+		await createTask(db, { title: 'old', due_date: '2026-11-20' }, now);
+		await createTask(db, { title: 'today', due_date: '2026-11-30' }, now);
+		const t = await loadToday(db, TZ, now);
+		expect(t.welcomeBack).toBe(true);
+		expect(t.tasks.map((x) => x.title)).toEqual(['today']);
+		expect(t.overdueCount).toBe(1);
+	});
+	it('a brand-new Alfred is not "welcome back"', async () => {
+		const db = testDb();
+		expect((await loadToday(db, TZ, at('2026-11-30T09:00:00'))).welcomeBack).toBe(false);
+	});
+	it('week in words only Sunday evening and Monday', async () => {
+		const db = testDb();
+		await seed(db);
+		expect((await loadToday(db, TZ, at('2026-11-29T19:00:00'))).weekInWords).not.toBeNull(); // Sunday evening
+		expect((await loadToday(db, TZ, at('2026-11-29T10:00:00'))).weekInWords).toBeNull(); // Sunday morning
+		expect((await loadToday(db, TZ, at('2026-11-30T10:00:00'))).weekInWords).not.toBeNull(); // Monday
+		expect((await loadToday(db, TZ, at('2026-12-01T10:00:00'))).weekInWords).toBeNull(); // Tuesday
+	});
+	it('at most one follow-up, only for held tasks', async () => {
+		const db = testDb();
+		await seed(db);
+		const now = at('2026-11-30T09:00:00');
+		const a = await createTask(db, { title: 'a', due_date: '2026-11-29' }, now);
+		const b = await createTask(db, { title: 'b', due_date: '2026-11-29' }, now);
+		await createTask(db, { title: 'not held', due_date: '2026-11-29' }, now);
+		await db.prepare('UPDATE tasks SET hold = 1 WHERE id IN (?, ?)').bind(a.id, b.id).run();
+		const t = await loadToday(db, TZ, now);
+		expect(t.followUps).toHaveLength(1);
+		expect([a.id, b.id]).toContain(t.followUps[0].id);
+	});
+});

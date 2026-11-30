@@ -1,0 +1,73 @@
+// Today is a page, not a dashboard (senate D12): the date, one prompt, the mic,
+// and below the fold a few quiet things. No streaks, no red counts.
+import { promptFor } from '$lib/prompts';
+import { addDays, daysBetween, localHour, todayIn } from '$lib/time';
+import { getSettings, parseJson } from './db';
+import { listHabits } from './records/habits';
+import { onThisDay } from './records/journal';
+import { listNotes } from './records/notes';
+import { listTasks } from './records/tasks';
+import { intentionFor, isWeekReviewTime, latestPageToday, nextFollowUp, weekInWords } from './rituals';
+
+export type TodayMode = 'morning' | 'day' | 'evening';
+
+export function modeAt(hour: number): TodayMode {
+	if (hour >= 18 || hour < 4) return 'evening';
+	if (hour < 12) return 'morning';
+	return 'day';
+}
+
+export async function loadToday(db: D1Database, tz: string, now: Date = new Date()) {
+	const settings = await getSettings(db);
+	const hour = localHour(tz, now);
+	const mode = modeAt(hour);
+	// Late at night still belongs to the day that is ending.
+	const date = hour < 4 ? addDays(todayIn(tz, now), -1) : todayIn(tz, now);
+	const greeting = hour < 4 || hour >= 18 ? 'Good evening' : hour < 12 ? 'Good morning' : 'Good afternoon';
+
+	const lastCapture = settings.last_capture_at ? todayIn(tz, new Date(settings.last_capture_at)) : null;
+	const welcomeBack = !!lastCapture && daysBetween(lastCapture, date) >= 3;
+
+	const [reflection, intention, followUp, noticed, allToday, habits, important, ago, moodPage] = await Promise.all([
+		db.prepare('SELECT learnings, briefing FROM reflections WHERE date = ?').bind(addDays(date, -1)).first<{ learnings: string; briefing: string }>(),
+		intentionFor(db, date),
+		nextFollowUp(db, date, now),
+		db
+			.prepare("SELECT COUNT(*) AS n FROM captures WHERE status IN ('review', 'question') AND created_at >= ?")
+			.bind(new Date(now.getTime() - 48 * 3_600_000).toISOString())
+			.first<{ n: number }>(),
+		listTasks(db, 'today', date),
+		listHabits(db, date),
+		listNotes(db, { pinned: true }),
+		onThisDay(db, date),
+		latestPageToday(db, date)
+	]);
+
+	const overdue = allToday.filter((t) => t.due_date !== null && t.due_date < date);
+	const tasks = welcomeBack ? allToday.filter((t) => !overdue.includes(t)) : allToday;
+	const lastPage = welcomeBack
+		? await db.prepare("SELECT id, date, body FROM journal WHERE quick = 0 AND type != 'intention' ORDER BY date DESC, created_at DESC").first<{ id: string; date: string; body: string }>()
+		: null;
+
+	return {
+		date,
+		greeting,
+		mode,
+		prompt: promptFor(mode === 'evening' ? 'evening' : 'morning', date),
+		reflection: reflection ?? null,
+		intention: intention ? { body: intention.body, answered: parseJson<string[]>(intention.tags, []).find((t) => t.startsWith('one-thing:'))?.slice(10) ?? null } : null,
+		followUps: followUp ? [followUp] : [],
+		noticedCount: noticed?.n ?? 0,
+		welcomeBack,
+		overdueCount: welcomeBack ? overdue.length : 0,
+		lastPage,
+		tasks,
+		habits,
+		important,
+		onThisDay: ago,
+		moodPage: moodPage ? { id: moodPage.id, mood: moodPage.mood } : null,
+		weekInWords: isWeekReviewTime(tz, now, hour) ? await weekInWords(db, date) : null
+	};
+}
+
+export type Today = Awaited<ReturnType<typeof loadToday>>;
