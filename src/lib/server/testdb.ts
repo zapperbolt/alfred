@@ -27,7 +27,7 @@ class Statement {
 		return (col ? row[col] : { ...row }) as T;
 	}
 	async all<T>(): Promise<{ results: T[] }> {
-		return { results: this.db.prepare(this.sql).all(...this.args).map((r) => ({ ...r }) as T) };
+		return { results: this.db.prepare(this.sql).all(...this.args).map((r) => ({ ...(r as object) }) as T) };
 	}
 	async run() {
 		const r = this.db.prepare(this.sql).run(...this.args);
