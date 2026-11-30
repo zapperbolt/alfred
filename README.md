@@ -87,22 +87,48 @@ The first time you open Alfred after 6pm, a calm check-in asks a few hand-writte
 
 Answer by voice or typing, or skip any of them. It ends with a 1–5 mood and **one thing for tomorrow**, and your answers become **one journal page in your words**, with the questions as small headings. If you close it, a card on Today waits quietly until midnight.
 
-### ☀️ Morning overview
-Before noon, Today opens with **Your day**:
+### ☀️ Morning check-in
+Before noon Alfred asks three things, one screen at a time: **your three for today** (pick from your list or write them, and new ones become tasks due today), **what could get in the way**, and **your energy**. Today then shows your three with ticks, what's on, the "from before" pile, today's habits and what's coming up. At night the check-in starts by asking which of the three got done.
 
-- your one thing, carried over from last night
-- what's due
-- habits still to do this week (*Gym · 2 more*)
-- any task you asked Alfred to hold you to
-- what you said last night you'd do differently, quoted back
+### 🫡 Alfred looks out for you
+Nudges worked out by code, with no AI, show on Today and arrive as at most one notification a day:
+- three days without writing
+- a task you've pushed back three times
+- a goal nothing has moved this week
+- a set-day habit not ticked by evening ("It's Monday: Gym isn't ticked yet")
+- a weekly habit that now needs every remaining day
+- an exam or deadline in two days, or a birthday in three
+- someone you meant to keep in touch with
+- a decision you said you'd look back on
 
-It never lists what you missed.
+**Honest mode** (Settings) says the same things more plainly. It calls out excuses and promises to yourself, and never shames.
 
-### 🔁 Consistency without guilt
-- **Weekly habits:** "4 of 5 this week" and "weeks on target". A missed day is an empty circle, never red, and never resets anything.
-- **2-minute versions:** "Did the minimum" still counts.
-- **Welcome back:** after three days away there's no backlog. You get one past page and an optional **Start fresh**.
-- **Your week in your own words:** on Sunday evening and Monday, your own sentences plus simple counts. No AI.
+### 🔔 Reminders on your phone
+Web Push to the home-screen app: a morning overview, the evening check-in (skipped if done), events within the hour, and one nudge a day. It is encrypted (RFC 8291) and signed (VAPID) inside the Worker. Turn it on in Settings; on iPhone, add Alfred to the Home Screen first.
+
+### 🔁 Habits: daily, set days, or weekly
+- **Every day** habits (wake at 6, eat properly) sit on their own, grouped morning / anytime / evening. **Set days** (gym Mon · Wed · Fri) and **N a week** each have their own section.
+- Each habit shows a 7-day strip and "82% lately" (the share of the last four weeks), never a streak that resets.
+- **Numbers:** a habit can track hours slept, glasses of water or steps.
+- **Back on it:** after a slip, ticking it again says so quietly. 2-minute versions still count.
+- **Welcome back** and **your week in your own words** are unchanged.
+
+### 🎯 Goals you can measure, and goals you can't
+- A measurable goal (save $2,000, weigh 72 kg) has a start, a target, readings and a small chart.
+- A goal like "see abs" has no progress bar. It shows its milestones and how consistent its linked habits have been.
+- Every goal has a **why it matters**.
+
+### 📅 Calendar, events and people
+- **Events** have a date, an optional time and a person. Exams, deadlines and trips are their own kinds; birthdays and anniversaries repeat each year.
+- **Calendar** is a month view of events, tasks due and journal pages; tap a day to see it.
+- **People** keeps a birthday (with or without the year), things to remember, gift ideas and "keep in touch every N days".
+- **Alfred notices them:** "Mia's presentation next Thursday at 2" becomes an event chip with Mia. "Wake up at 6 every day" becomes a daily-habit chip, never a task. "Maybe learn guitar" becomes an idea, because thinking isn't committing.
+
+### 📊 Looking back
+- **Weekly and monthly reviews:** the numbers are counted in code. On Mondays and on the 1st, the AI writes one paragraph from those numbers only.
+- **Patterns** (code only): your mood on days you did a habit versus days you didn't, mood after enough sleep, habits that go together, and what keeps coming up.
+- **Timeline:** goals set and reached, milestones, trips, people, wins, memories and decisions, month by month.
+- **You wrote about this before:** a journal page links to earlier pages about the same things.
 
 ### 💭 Learnings that quote you
 Each night Alfred picks a few phrases you actually wrote and asks one short question about each. Code checks every quote word for word, so a quote can't be made up, can't drop a "not", and can't be pulled from inside a word ("happy" from "unhappy"). Self-help phrases such as "journey" or "you've got this" are filtered out. The morning briefing is built in code and never lists what you missed.
@@ -111,10 +137,9 @@ Each night Alfred picks a few phrases you actually wrote and asks one short ques
 Search everything instantly, or ask *"what did I say about the gym?"*. Answers come only from your own records, with links back to them.
 
 ### 📚 Everything else
-- **Tasks:** Today, Upcoming, Anytime and Done; grouped by project; undo.
-- **Goals:** milestones and progress.
+- **Tasks:** Today, Upcoming, Anytime and Done; repeating tasks, steps, time estimates (Today warns when you've planned more than your hours), and a "from before" pile with Today / Tomorrow / Someday / Drop.
 - **Journal:** a timeline with filters.
-- **Notes:** ideas, memories, insights and Important.
+- **Notes:** ideas, memories, insights, decisions (with a date to look back), a bucket list, learning and links.
 - **Inbox:** every capture exactly as said.
 - **Settings:** Face ID / Touch ID, timezone, AI model, export.
 - **Backups:** a JSON backup every week, kept for 8 weeks.
@@ -284,7 +309,8 @@ Every claim was checked before a decision became binding. After the build, a **d
 - [ ] Check on a real iPhone whether the mic asks for permission every time
 - [ ] Measure CPU on the free plan with `wrangler tail`
 - [ ] Capture when Alfred is opened with no signal (an offline capture page)
-- [ ] **Phase 2:** one optional evening reminder (Web Push), at most one a day, which stops after three ignored days
+- [x] Second build: daily habits, measured goals, calendar, people, morning check-in, nudges, honest mode, push reminders, reviews, patterns, timeline
+- [ ] Check push notifications on a real iPhone home-screen app
 
 ---
 
