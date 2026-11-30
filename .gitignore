@@ -1,9 +1,24 @@
-node_modules/
-.next/
-.venv/
-__pycache__/
-.env
-.env.local
-*.pyc
-.pytest_cache/
+node_modules
+
+# Output
+.output
+/.svelte-kit
+/build
+
+# OS
 .DS_Store
+Thumbs.db
+
+# Env and Cloudflare local secrets/state
+.env
+.env.*
+!.env.example
+.dev.vars
+.wrangler
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# Plan execution scratch
+.superpowers/

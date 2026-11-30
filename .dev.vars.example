@@ -1,0 +1,6 @@
+# Copy to .dev.vars for `wrangler dev`. Never commit .dev.vars.
+# Production values are set with `npx wrangler secret put <NAME>`.
+SESSION_SECRET=
+SETUP_CODE=
+# Enables /api/dev/* routes locally only. Never set in production.
+DEV_TOOLS=1

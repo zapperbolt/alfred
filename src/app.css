@@ -1,0 +1,74 @@
+@import 'tailwindcss';
+
+/* Alfred is a quiet page, not a dashboard: warm paper, ink, one candle-like accent. */
+@theme {
+	--color-page: #f6f3ee;
+	--color-card: #fffdf9;
+	--color-line: #e8e2d8;
+	--color-ink: #1f1c18;
+	--color-muted: #7a7268;
+	--color-faint: #b9b1a6;
+	--color-well: #efe9df;
+	--color-accent: #a8692f;
+	--color-accent-soft: #f1e3d2;
+	--font-sans: 'Instrument Sans Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+	--font-display: 'Fraunces Variable', Georgia, serif;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--color-page: #141311;
+		--color-card: #1c1a17;
+		--color-line: #2c2924;
+		--color-ink: #ece6dc;
+		--color-muted: #9d958a;
+		--color-faint: #5f584f;
+		--color-well: #24211d;
+		--color-accent: #d89b5f;
+		--color-accent-soft: #33271b;
+	}
+}
+
+html,
+body {
+	background: var(--color-page);
+	color: var(--color-ink);
+	font-family: var(--font-sans);
+	-webkit-font-smoothing: antialiased;
+	-webkit-tap-highlight-color: transparent;
+}
+
+h1,
+h2,
+.serif {
+	font-family: var(--font-display);
+	font-variation-settings: 'SOFT' 60;
+}
+h1 {
+	font-weight: 600;
+	letter-spacing: -0.02em;
+}
+h2 {
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+/* The written page: the owner's words, generously set. */
+.prose-page {
+	font-family: var(--font-display);
+	font-size: 1.1875rem;
+	line-height: 1.65;
+	font-variation-settings:
+		'opsz' 20,
+		'SOFT' 80;
+	white-space: pre-wrap;
+}
+
+button,
+[role='button'],
+a,
+input,
+select,
+textarea {
+	min-height: 44px;
+}

@@ -1,0 +1,24 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// Personal Cloudflare account only. NO account_id on purpose: wrangler uses
+	// whichever account you are logged in to. Run `npx wrangler whoami` first.
+	// Alfred shares nothing with Trail except the trail.gripe zone.
+	"name": "alfred",
+	"main": "worker/index.ts",
+	"compatibility_date": "2025-09-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"assets": { "binding": "ASSETS", "directory": ".svelte-kit/cloudflare" },
+	"routes": [{ "pattern": "alfred.trail.gripe", "custom_domain": true }],
+	"workers_dev": false,
+	"preview_urls": false,
+	"d1_databases": [
+		{ "binding": "DB", "database_name": "alfred", "database_id": "REPLACE_AT_DEPLOY", "migrations_dir": "migrations" }
+	],
+	"kv_namespaces": [{ "binding": "KV", "id": "REPLACE_AT_DEPLOY" }],
+	"ai": { "binding": "AI" },
+	// Every hour: the 03:00 (owner's timezone) reflection, the Sunday backup,
+	// and resuming captures that waited for the AI allowance.
+	"triggers": { "crons": ["0 * * * *"] },
+	// Never persist logs: they could contain journal text.
+	"observability": { "logs": { "enabled": true, "persist": false } }
+}
