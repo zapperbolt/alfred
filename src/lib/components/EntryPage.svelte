@@ -2,6 +2,7 @@
 	// The owner's page (senate D4): tidied text by default, "As said" one tap away,
 	// changed words faintly underlined, and never a text swap mid-read.
 	import type { JournalRow } from '$lib/client/api';
+	import { underlinePieces } from '$lib/underline';
 
 	let { journal, raw, live = false }: { journal: JournalRow; raw: string; live?: boolean } = $props();
 
@@ -22,22 +23,14 @@
 		}
 	})());
 
-	/** Splits the body into plain and changed pieces so changed words can be underlined. */
+	// Every changed word is underlined, in any order (delta I-C5).
 	const pieces = $derived.by(() => {
 		const text = shownBody ?? journal.body;
-		if (!edits.length || shownBody !== journal.body) return [{ text, changed: false }];
-		const out: { text: string; changed: boolean }[] = [];
-		let rest = text;
-		for (const e of edits) {
-			const at = rest.indexOf(e.to.trim());
-			if (at < 0) continue;
-			out.push({ text: rest.slice(0, at), changed: false }, { text: e.to.trim(), changed: true });
-			rest = rest.slice(at + e.to.trim().length);
-		}
-		out.push({ text: rest, changed: false });
-		return out;
+		if (!edits.length || (shownBody !== null && shownBody !== journal.body)) return [{ text, changed: false }];
+		return underlinePieces(text, edits);
 	});
-	const tidied = $derived(journal.clean_method !== 'owner' && raw.trim() !== journal.body.trim());
+	// "As said" is always there when the page differs from what was said, edited by the owner or not (D4).
+	const tidied = $derived(raw.trim() !== journal.body.trim());
 </script>
 
 <article class="space-y-3">

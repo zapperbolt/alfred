@@ -12,6 +12,20 @@ export type Learning = { quote: string; source_id: string; question: string };
 
 const norm = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
 
+const NEGATION_BEFORE = /(?:^|\s)(?:not|no|never|don't|didn't|isn't|wasn't|can't|won't|wouldn't|couldn't|shouldn't|doesn't|aren't|weren't|hardly)\s*$/;
+
+/**
+ * The quote appears in the text as whole words, and is not the tail of a negated
+ * phrase: "happy with work" is not in "unhappy with work" or "not happy with work".
+ */
+function quotedWhole(text: string, q: string): boolean {
+	const esc = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	for (const m of text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}'])${esc}(?![\\p{L}\\p{N}'])`, 'gu'))) {
+		if (!NEGATION_BEFORE.test(text.slice(Math.max(0, m.index! - 20), m.index!))) return true;
+	}
+	return false;
+}
+
 /** Keeps only learnings whose quote really is in its source and whose question is short, plain and a question. */
 export function validateLearnings(v: unknown, sources: { id: string; text: string }[]): Learning[] {
 	const items = v && typeof v === 'object' && Array.isArray((v as { items?: unknown }).items) ? (v as { items: unknown[] }).items : [];
@@ -23,7 +37,7 @@ export function validateLearnings(v: unknown, sources: { id: string; text: strin
 		if (typeof quote !== 'string' || typeof source_id !== 'string' || typeof question !== 'string') continue;
 		const q = quote.trim().replace(/^["“']|["”']$/g, '').trim();
 		const text = byId.get(source_id);
-		if (!text || q.length < 4 || !text.includes(norm(q))) continue;
+		if (!text || q.length < 4 || !quotedWhole(text, norm(q))) continue;
 		const ask = question.trim();
 		if (!ask.endsWith('?') || ask.split(/\s+/).length > 20) continue;
 		if (BANNED.some((b) => norm(ask).includes(b) || norm(q).includes(b))) continue;

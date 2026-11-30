@@ -13,6 +13,8 @@ export type OutboxItem = {
 	/** Audio: false while still recording. */
 	finalised?: boolean;
 	created_at: string;
+	/** Audio: when the last chunk was saved. */
+	updated_at?: string;
 	last_error?: string;
 };
 
@@ -67,7 +69,9 @@ const ABANDONED_MS = 10 * 60_000;
 
 function ready(i: OutboxItem): boolean {
 	if (i.kind !== 'audio' || i.finalised) return true;
-	return Date.now() - Date.parse(i.created_at) > ABANDONED_MS; // the app died mid-recording
+	// The app died mid-recording: nothing has been saved for 10 minutes. A long
+	// reflection still being recorded keeps saving a chunk every 5 seconds.
+	return Date.now() - Date.parse(i.updated_at ?? i.created_at) > ABANDONED_MS;
 }
 
 const running = new WeakMap<OutboxStore, Promise<FlushResult>>();
@@ -96,8 +100,10 @@ export function flush(store: OutboxStore, send: (i: OutboxItem) => Promise<SendR
 			} else {
 				if (r === 'auth') out.needsLogin = true;
 				const kept = { ...item, last_error: r === 'transcribe_paused' ? "Alfred's listening is resting until tomorrow." : r === 'auth' ? 'Signed out' : 'Not sent yet' };
-				// The send may have saved progress (transcribed parts) on the stored copy.
-				const latest = (await store.all()).find((x) => x.client_id === item.client_id) ?? kept;
+				// The send may have saved progress (transcribed parts) on the stored copy,
+				// or removed the item (a silent recording): then it stays gone.
+				const latest = (await store.all()).find((x) => x.client_id === item.client_id);
+				if (!latest) continue;
 				await store.put({ ...latest, last_error: kept.last_error });
 				out.kept.push({ ...latest, last_error: kept.last_error });
 			}

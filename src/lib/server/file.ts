@@ -58,6 +58,14 @@ export async function fileCapture(
 	const wantHolds = chosen.filter((c) => c.kind === 'task' && c.hold).length;
 	if (wantHolds && (await openHolds(db)) + wantHolds > MAX_OPEN_HOLDS) throw new HoldLimitError();
 
+	// Claim the capture first, so two filings at once (two taps, two devices) write once.
+	const claim = await db.prepare("UPDATE captures SET status = 'filing' WHERE id = ? AND status NOT IN ('filed', 'filing')").bind(id).run();
+	if (claim.meta.changes !== 1) {
+		const current = (await getCapture(db, id))!;
+		return { capture: current, filed: current.filed_refs };
+	}
+	const release = () => db.prepare("UPDATE captures SET status = ? WHERE id = ? AND status = 'filing'").bind(capture.status, id).run();
+
 	const at = nowIso(now);
 	const today = todayIn(tz, now);
 	const stmts: D1PreparedStatement[] = [];
@@ -118,9 +126,14 @@ export async function fileCapture(
 		}
 	}
 	stmts.push(
-		db.prepare("UPDATE captures SET status = 'filed', filed_at = ?, filed_refs = ? WHERE id = ? AND status != 'filed'").bind(at, JSON.stringify(filed), id)
+		db.prepare("UPDATE captures SET status = 'filed', filed_at = ?, filed_refs = ? WHERE id = ? AND status = 'filing'").bind(at, JSON.stringify(filed), id)
 	);
-	await db.batch(stmts);
+	try {
+		await db.batch(stmts);
+	} catch (e) {
+		await release();
+		throw e;
+	}
 	const after = (await getCapture(db, id))!;
 	return { capture: after, filed: after.filed_refs };
 }

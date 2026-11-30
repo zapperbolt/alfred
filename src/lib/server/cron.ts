@@ -28,7 +28,7 @@ export async function runHourly(env: CronEnv, now: Date): Promise<void> {
 		if (localWeekday(tz, now) === 0 && lastBackup !== today) await writeBackup(env, now);
 	}
 	if (allowed(await aiState(env.KV, now), 'sort')) {
-		const waiting = (await env.DB.prepare("SELECT id FROM captures WHERE status = 'waiting' ORDER BY created_at LIMIT 10").all<{ id: string }>()).results;
+		const waiting = (await env.DB.prepare("SELECT id FROM captures WHERE status = 'waiting' ORDER BY created_at LIMIT 3").all<{ id: string }>()).results;
 		for (const c of waiting) {
 			await env.DB.prepare("UPDATE captures SET status = 'processing' WHERE id = ?").bind(c.id).run();
 			await processCapture(env, c.id, now);

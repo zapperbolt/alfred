@@ -67,10 +67,12 @@ export function parseModelJson(out: unknown): unknown {
 	}
 }
 
-type Opts = { now?: Date; use?: AiUse; maxTokens?: number; retry?: boolean; timeoutMs?: number };
+type Opts = { now?: Date; use?: AiUse; maxTokens?: number; retry?: boolean; timeoutMs?: number; deadlineMs?: number };
 
 /** Background work has ~30 s on Workers, so no single AI call may wait longer than this. */
 export const AI_TIMEOUT_MS = 20_000;
+/** …and all attempts of one call together finish inside this. */
+export const AI_DEADLINE_MS = 25_000;
 
 class AiTimeout extends Error {}
 
@@ -92,7 +94,11 @@ export async function runJson<T>(
 ): Promise<{ ok: true; value: T } | Fail<'paused' | 'invalid' | 'error' | 'quota'>> {
 	const now = opts.now ?? new Date();
 	const attempts = opts.retry === false ? 1 : 2;
+	// One deadline across every attempt, so background work ends inside the ~30 s window.
+	const deadline = Date.now() + (opts.deadlineMs ?? AI_DEADLINE_MS);
 	for (let i = 0; i < attempts; i++) {
+		const left = deadline - Date.now();
+		if (left < 2_000) return { ok: false, reason: i ? 'invalid' : 'error' };
 		if (!allowed(await aiState(kv, now), opts.use ?? 'sort')) return { ok: false, reason: 'paused' };
 		let out: unknown;
 		try {
@@ -104,7 +110,7 @@ export async function runJson<T>(
 				response_format: { type: 'json_schema', json_schema: schema },
 				max_tokens: opts.maxTokens ?? 1500,
 				temperature: 0
-			}), opts.timeoutMs ?? AI_TIMEOUT_MS);
+			}), Math.min(opts.timeoutMs ?? AI_TIMEOUT_MS, left));
 		} catch (e) {
 			if (isQuotaError(e)) {
 				await markQuotaHit(kv, now);

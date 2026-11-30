@@ -32,7 +32,7 @@
 		await invalidateAll();
 	}
 	async function tick(id: string) {
-		await api.toggleHabit(id, data.date);
+		await api.toggleHabit(id, data.today);
 		await invalidateAll();
 	}
 	async function followUp(id: string, answer: 'done' | 'still_on' | 'let_go') {
@@ -106,7 +106,7 @@
 						<li class="flex items-center gap-3 py-2">
 							<button type="button" class="h-6 min-h-0 w-6 shrink-0 rounded-full border border-faint" aria-label="Complete {t.title}" onclick={() => complete(t.id)}></button>
 							<span class="flex-1">{t.title}</span>
-							{#if t.due_date && t.due_date !== data.date}<span class="text-xs text-muted">{when(t.due_date)}</span>{/if}
+							{#if t.due_date && t.due_date !== data.today}<span class="text-xs text-muted">{when(t.due_date)}</span>{/if}
 						</li>
 					{/each}
 				</ul>

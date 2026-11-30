@@ -21,8 +21,10 @@ export async function loadToday(db: D1Database, tz: string, now: Date = new Date
 	const settings = await getSettings(db);
 	const hour = localHour(tz, now);
 	const mode = modeAt(hour);
-	// Late at night still belongs to the day that is ending.
-	const date = hour < 4 ? addDays(todayIn(tz, now), -1) : todayIn(tz, now);
+	// The prompt and rituals: late at night still belong to the day that is ending.
+	// Tasks, habits and ticks always use the real date (a tick at 00:10 is for the new day).
+	const today = todayIn(tz, now);
+	const date = hour < 4 ? addDays(today, -1) : today;
 	const greeting = hour < 4 || hour >= 18 ? 'Good evening' : hour < 12 ? 'Good morning' : 'Good afternoon';
 
 	const lastCapture = settings.last_capture_at ? todayIn(tz, new Date(settings.last_capture_at)) : null;
@@ -36,14 +38,14 @@ export async function loadToday(db: D1Database, tz: string, now: Date = new Date
 			.prepare("SELECT COUNT(*) AS n FROM captures WHERE status IN ('review', 'question') AND created_at >= ?")
 			.bind(new Date(now.getTime() - 48 * 3_600_000).toISOString())
 			.first<{ n: number }>(),
-		listTasks(db, 'today', date),
-		listHabits(db, date),
+		listTasks(db, 'today', today),
+		listHabits(db, today),
 		listNotes(db, { pinned: true }),
 		onThisDay(db, date),
 		latestPageToday(db, date)
 	]);
 
-	const overdue = allToday.filter((t) => t.due_date !== null && t.due_date < date);
+	const overdue = allToday.filter((t) => t.due_date !== null && t.due_date < today);
 	const tasks = welcomeBack ? allToday.filter((t) => !overdue.includes(t)) : allToday;
 	const lastPage = welcomeBack
 		? await db.prepare("SELECT id, date, body FROM journal WHERE quick = 0 AND type != 'intention' ORDER BY date DESC, created_at DESC").first<{ id: string; date: string; body: string }>()
@@ -51,6 +53,7 @@ export async function loadToday(db: D1Database, tz: string, now: Date = new Date
 
 	return {
 		date,
+		today,
 		greeting,
 		mode,
 		prompt: promptFor(mode === 'evening' ? 'evening' : 'morning', date),

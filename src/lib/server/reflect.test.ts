@@ -108,6 +108,16 @@ describe('cron', () => {
 		await runHourly({ DB: db, KV: testKv(), AI: ai }, now);
 		expect((await db.prepare('SELECT status FROM captures').first<{ status: string }>())!.status).toBe('filed');
 	});
+	it('each hourly run resumes at most 3 waiting captures, keeping one run small', async () => {
+		const db = testDb();
+		const now = new Date('2026-11-30T02:00:00Z');
+		for (let i = 0; i < 5; i++) {
+			const { capture } = await createCapture(db, { client_id: `w${i}-xxxxxxx`, raw_input: 'call mum', source: 'text' }, TZ, now);
+			await db.prepare("UPDATE captures SET status = 'waiting' WHERE id = ?").bind(capture.id).run();
+		}
+		await runHourly({ DB: db, KV: testKv(), AI: fakeAi({ summary: 'x', entry_type: 'other', items: [], clarifying_question: null }) }, now);
+		expect((await db.prepare("SELECT COUNT(*) AS n FROM captures WHERE status = 'waiting'").first<{ n: number }>())!.n).toBe(2);
+	});
 	it('an unanswered follow-up lets go quietly the next day', async () => {
 		const db = testDb();
 		const t = await createTask(db, { title: 'Run' });

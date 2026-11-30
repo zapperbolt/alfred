@@ -10,7 +10,7 @@ import { extract, loadContext, type Proposal } from './extract';
 import { indexStmt } from './search';
 import { aiState, allowed } from './usage';
 
-export type CaptureStatus = 'processing' | 'waiting' | 'question' | 'review' | 'failed' | 'filed' | 'discarded';
+export type CaptureStatus = 'processing' | 'waiting' | 'question' | 'review' | 'failed' | 'filing' | 'filed' | 'discarded';
 
 export type FiledRef = { kind: 'task' | 'goal' | 'habit' | 'habit_log' | 'note'; id: string; title: string };
 
@@ -132,12 +132,13 @@ async function tidyPage(env: ProcessEnv, capture: Capture, now: Date): Promise<v
 		await tried();
 		return;
 	}
-	await env.DB.batch([
-		env.DB
-			.prepare("UPDATE journal SET body = ?, clean_method = 'ai', clean_model = ?, clean_version = ?, applied_edits = ? WHERE id = ? AND clean_method = 'mechanical'")
-			.bind(r.text, CLEAN_MODEL, CLEAN_VERSION, JSON.stringify(r.applied), page.id),
-		...indexStmt(env.DB, 'journal', page.id, page.title, r.text, page.date)
-	]);
+	const updated = await env.DB.prepare(
+		"UPDATE journal SET body = ?, clean_method = 'ai', clean_model = ?, clean_version = ?, applied_edits = ? WHERE id = ? AND clean_method = 'mechanical'"
+	)
+		.bind(r.text, CLEAN_MODEL, CLEAN_VERSION, JSON.stringify(r.applied), page.id)
+		.run();
+	// The owner may have edited the page while Alfred was tidying: then their words stay, in search too.
+	if (updated.meta.changes === 1) await env.DB.batch(indexStmt(env.DB, 'journal', page.id, page.title, r.text, page.date));
 }
 
 async function sort(env: ProcessEnv, capture: Capture, now: Date): Promise<void> {

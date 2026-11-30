@@ -17,10 +17,19 @@ export async function usageToday(kv: KVNamespace, now: Date = new Date()): Promi
 	return Number((await kv.get(key(now))) ?? '0');
 }
 
-export async function recordUsage(kv: KVNamespace, neurons: number, now: Date = new Date()): Promise<void> {
-	if (!(neurons > 0)) return;
-	const total = (await usageToday(kv, now)) + neurons;
-	await kv.put(key(now), String(Math.round(total * 100) / 100), { expirationTtl: 2 * 86_400 });
+// KV has no atomic add, so spends inside one Worker are applied one at a time
+// (sorting and tidying finish together). Two separate requests can still race;
+// at one person's scale that under-counts by a few neurons at most.
+const queues = new WeakMap<KVNamespace, Promise<void>>();
+
+export function recordUsage(kv: KVNamespace, neurons: number, now: Date = new Date()): Promise<void> {
+	if (!(neurons > 0)) return Promise.resolve();
+	const run = (queues.get(kv) ?? Promise.resolve()).then(async () => {
+		const total = (await usageToday(kv, now)) + neurons;
+		await kv.put(key(now), String(Math.round(total * 100) / 100), { expirationTtl: 2 * 86_400 });
+	});
+	queues.set(kv, run.catch(() => undefined));
+	return run;
 }
 
 /** Called when Workers AI itself refuses for quota: nothing more today. */

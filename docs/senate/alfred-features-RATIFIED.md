@@ -243,3 +243,37 @@ Verified sources:
 
 - **F1.** Trail already contains ECDSA signing that push can reuse ("same family of call"). Raised by the Committee IV optimist. In fact Trail `src/lib/server/passkey.ts:51` imports P-256 keys with `['verify']` only. ES256 signing, ECDH, HKDF and AES-GCM are all absent from Trail.
 - **F2.** A typical day costs about 1,980 neurons, with cleanup at 400 output tokens per 800 input. Raised by the Committee IV optimist. In fact a full-text cleanup's output is about the same length as its input: a 700-word entry is about 950 output tokens, about 195 neurons on 70B (pricing page). The optimist conceded this in the rebuttal. D3 (edits-only output) and D5 (cheaper model) make the point moot.
+
+## Delta pass (2026-11-30): ratified decisions vs the code
+
+**Committees:** I (Authenticity of the Entry) and IV (Never Lose Words, AI Budget & Platform). Each had one contrarian and one optimist, followed by a rebuttal round.
+
+**Result:** findings=13, discarded=0, confirmed=12, false=1.
+
+The orchestrator ran every falsifying test against commit 83cb952. It is in `src/lib/server/delta.test.ts` and `src/lib/client/outbox.test.ts`. A test that passed before the fix made its finding FALSE. Every confirmed finding below had a test seen failing; each is now green.
+
+### Committee I: confirmed
+
+| ID | Severity | Finding | Fix |
+|---|---|---|---|
+| I-C1 | High | The mechanical clean deleted "ah", so "Ah Ma" became "Ma". It also collapsed "can can". Its filler list went beyond D2. | Fillers are now exactly D2's (um, uh, erm and their variants). Only short stutter words collapse ("I I", "to to"). Repeated content words stay. |
+| I-C2 | High | "you know" and "I mean" were removed before any punctuation, so "I don't think you know." became "I don't think." | They are removed only as asides: after a comma, or at the start of a sentence. |
+| I-C3 / I-O-B3 | High | Tense changes counted 0 towards the 5% limit, and swaps such as can→must or and→or passed as "grammar". | Grammar edits may swap only articles (a, an, the), make agreement fixes (go→goes, is/are) or add or drop small words. Tense changes and modal or conjunction swaps are refused outright. |
+| I-C4 / I-O-B1 | Med | "As said" was hidden once the owner edited the page. | It is shown whenever the page differs from the words as said (D4). |
+| I-C5 | Low | Underlines were matched forward only, so edits out of order were missed. The member's original test was invalid (a server render runs no effects), so the orchestrator rewrote it against the extracted helper. | `src/lib/underline.ts` underlines every applied edit as a whole word, in any order. |
+| I-C6 | Med | A learning's quote matched inside words ("happy" in "unhappy") and could come after a negation ("not happy with work"). | Quotes must match whole words and must not follow a negation. |
+| I-O-B2 | Low | Tidying re-indexed AI text even when the owner's edit blocked the update. | Search is re-indexed only if the tidy actually changed the page. |
+
+### Committee IV: confirmed
+
+| ID | Severity | Finding | Fix |
+|---|---|---|---|
+| IV-C1 | Med, down from High in rebuttal | A recording still going after 10 minutes was treated as abandoned and sent in part. Later words were lost. | Each saved chunk stamps `updated_at`. "Abandoned" now means 10 minutes with no new chunk. |
+| IV-C2 / IV-O-B1 | Med | A silent recording that the sender removed was put back and transcribed again on every flush. | A removed item stays removed. |
+| IV-C3 / IV-O-B2 | High | Two filings at the same moment both wrote rows. | Filing first claims the capture (status `filing`, checking `meta.changes`). If the batch fails, the claim is released. |
+| IV-C4 | Low | Two parallel spends lost one KV increment. | Spends inside one Worker are queued. A race across Workers is accepted (Low). |
+| IV-C5 | Med | Sorting with a retry could run for 40 s, past the ~30 s `waitUntil` window. | All attempts share one 25 s deadline. |
+
+### False-claims log (delta)
+
+- **F3. IV-C6:** "The hourly job and a manual retry can sort the same capture twice." Its falsifying test passed against 83cb952. A retry claims only `failed` or `waiting` captures, and the cron reads `waiting` after the retry's update, so the capture is sorted once.

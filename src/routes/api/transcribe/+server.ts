@@ -3,7 +3,8 @@ import { transcribe } from '$lib/server/ai';
 import type { RequestHandler } from './$types';
 
 const AUDIO = ['audio/mp4', 'audio/aac', 'audio/x-m4a', 'audio/webm', 'audio/ogg', 'audio/wav', 'audio/mpeg'];
-const MAX_BYTES = 25 * 1024 * 1024;
+// One 5-minute segment is ~2–5 MB; the recorder never sends more at once. Keeps memory and CPU inside the free plan.
+const MAX_BYTES = 8 * 1024 * 1024;
 
 /** Speech to text for one recording (or one segment of a long one). */
 export const POST: RequestHandler = async ({ request, platform }) => {

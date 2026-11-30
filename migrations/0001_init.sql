@@ -28,7 +28,7 @@ CREATE TABLE captures (
 	client_id TEXT NOT NULL UNIQUE,
 	raw_input TEXT NOT NULL,
 	source TEXT NOT NULL CHECK (source IN ('voice', 'text')),
-	status TEXT NOT NULL CHECK (status IN ('processing', 'waiting', 'question', 'review', 'failed', 'filed', 'discarded')),
+	status TEXT NOT NULL CHECK (status IN ('processing', 'waiting', 'question', 'review', 'failed', 'filing', 'filed', 'discarded')),
 	summary TEXT,
 	question TEXT,
 	answers TEXT NOT NULL DEFAULT '[]',

@@ -20,6 +20,10 @@ describe('POST /api/transcribe', () => {
 	it('refuses things that are not audio', async () => {
 		expect((await call('text/plain', 'hi')).status).toBe(415);
 	});
+	it('refuses more than one 5-minute segment of audio at once (free-plan memory and CPU)', async () => {
+		expect((await call('audio/mp4', new Uint8Array(9 * 1024 * 1024))).status).toBe(413);
+		expect((await call('audio/mp4', new Uint8Array(4 * 1024 * 1024))).status).toBe(200);
+	});
 	it('refuses an empty recording', async () => {
 		expect((await call('audio/mp4', new Uint8Array(0))).status).toBe(400);
 	});

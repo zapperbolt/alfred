@@ -39,7 +39,7 @@ export async function startRecording(opts: { store: OutboxStore; clientId: strin
 	const mime = chooseMime() ?? '';
 	const item: OutboxItem = { client_id: opts.clientId, kind: 'audio', parts: [], texts: [], finalised: false, created_at: new Date().toISOString() };
 	let writes = Promise.resolve();
-	const save = () => (writes = writes.then(() => opts.store.put({ ...item, parts: item.parts!.map((p) => ({ ...p, chunks: [...p.chunks] })) })));
+	const save = () => (writes = writes.then(() => opts.store.put({ ...item, updated_at: new Date().toISOString(), parts: item.parts!.map((p) => ({ ...p, chunks: [...p.chunks] })) })));
 
 	let recorder: MediaRecorder;
 	let stopped = false;

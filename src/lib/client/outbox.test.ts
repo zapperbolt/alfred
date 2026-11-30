@@ -47,6 +47,23 @@ describe('outbox', () => {
 		expect(sends).toBe(0);
 		expect(await store.all()).toHaveLength(1);
 	});
+	it('delta IV-C1: a long recording still being saved is not sent, however old it is', async () => {
+		const store = memoryStore();
+		await store.put({ client_id: 'r1', kind: 'audio', parts: [{ mime: 'audio/mp4', chunks: [] }], texts: [], finalised: false, created_at: new Date(Date.now() - 11 * 60_000).toISOString(), updated_at: new Date().toISOString() });
+		let sends = 0;
+		await flush(store, async () => (sends++, ok()));
+		expect(sends).toBe(0);
+	});
+	it('delta IV-C2: an item the send removed (silence) is not brought back', async () => {
+		const store = memoryStore();
+		await store.put({ client_id: 'a1', kind: 'audio', parts: [{ mime: 'audio/webm', chunks: [] }], finalised: true, created_at: new Date().toISOString() });
+		const r = await flush(store, async (i) => {
+			await store.remove(i.client_id);
+			return 'retry';
+		});
+		expect(await store.all()).toEqual([]);
+		expect(r.kept).toEqual([]);
+	});
 	it('an abandoned recording (app killed mid-recording) is sent after 10 minutes', async () => {
 		const store = memoryStore();
 		await store.put({ client_id: 'r1', kind: 'audio', parts: [{ mime: 'audio/mp4', chunks: [new Blob(['x'])] }], texts: [], finalised: false, created_at: new Date(Date.now() - 11 * 60_000).toISOString() });

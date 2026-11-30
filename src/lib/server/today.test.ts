@@ -61,6 +61,17 @@ describe('loadToday', () => {
 		expect(t.tasks.map((x) => x.title)).toEqual(['today']);
 		expect(t.overdueCount).toBe(1);
 	});
+	it('just after midnight the evening prompt stays, but habits and ticks are for the new day', async () => {
+		const db = testDb();
+		await seed(db);
+		await db.prepare("INSERT INTO habits (id, name, target_per_week, created_at) VALUES ('h', 'Read', 3, 'x')").run();
+		await db.prepare("INSERT INTO habit_log (id, habit_id, date, created_at) VALUES ('l', 'h', '2026-11-30', 'x')").run();
+		const t = await loadToday(db, TZ, at('2026-12-01T00:10:00'));
+		expect(t.mode).toBe('evening');
+		expect(t.date).toBe('2026-11-30');
+		expect(t.today).toBe('2026-12-01');
+		expect(t.habits[0].doneToday).toBe(false); // yesterday's tick is not today's
+	});
 	it('a brand-new Alfred is not "welcome back"', async () => {
 		const db = testDb();
 		expect((await loadToday(db, TZ, at('2026-11-30T09:00:00'))).welcomeBack).toBe(false);

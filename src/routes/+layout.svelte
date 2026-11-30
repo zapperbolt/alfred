@@ -30,6 +30,12 @@
 		if (r?.sent.length) void invalidateAll();
 	}
 
+	// Send what waited on this device as soon as we are signed in, including straight
+	// after a passcode sign-in, which arrives as a client-side navigation.
+	$effect(() => {
+		if (data.authed) void send();
+	});
+
 	onMount(() => {
 		online = navigator.onLine;
 		const on = () => ((online = true), send());
@@ -38,7 +44,6 @@
 		window.addEventListener('online', on);
 		window.addEventListener('offline', off);
 		document.addEventListener('visibilitychange', vis);
-		if (data.authed) void send();
 		// "/" or ⌘K on a Mac: write something.
 		const key = (e: KeyboardEvent) => {
 			const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName));

@@ -13,13 +13,13 @@ export type Edit = { from: string; to: string; class: EditClass };
 const CLASSES: readonly EditClass[] = ['spelling', 'grammar', 'filler', 'punctuation', 'repeat', 'capitalisation'];
 
 // ── word lists ──────────────────────────────────────────────────────────────
-const FILLERS = new Set(['um', 'umm', 'uh', 'uhh', 'uhm', 'erm', 'er', 'ah', 'hmm', 'hm', 'mm']);
+// Only D2's fillers. "ah" is not one: in Singlish it starts names ("Ah Ma", "Ah Gong").
+const FILLERS = new Set(['um', 'umm', 'uh', 'uhh', 'uhm', 'erm']);
 const NEGATIONS = /^(not|no|never|nothing|nobody|none|nowhere|neither|nor|cannot|cant|dont|didnt|doesnt|isnt|wasnt|werent|wont|wouldnt|shouldnt|couldnt|havent|hasnt|hadnt|aint|arent)$|n't$/;
 const PRONOUNS = new Set(['i', "i'm", "i've", "i'll", "i'd", 'me', 'my', 'mine', 'myself', 'you', 'your', 'yours', 'yourself', 'he', 'him', 'his', 'himself', 'she', 'her', 'hers', 'herself', 'we', 'us', 'our', 'ours', 'they', 'them', 'their', 'theirs']);
 const NUMBER_WORDS = new Set(['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'twenty', 'thirty', 'forty', 'fifty', 'hundred', 'thousand', 'million', 'half', 'once', 'twice']);
 const SWEARS = new Set(['damn', 'bloody', 'bitch', 'bastard', 'crap', 'arse', 'ass', 'asshole', 'wtf', 'dick', 'cunt', 'knn', 'ccb', 'lanjiao', 'sial', 'hell', 'bugger', 'bollocks']);
 const SWEAR_PREFIX = /^(fuck|shit|piss)/;
-const FUNCTION_WORDS = new Set(['a', 'an', 'the', 'is', 'are', 'was', 'were', 'be', 'been', 'being', 'am', 'has', 'have', 'had', 'do', 'does', 'did', 'to', 'of', 'in', 'on', 'at', 'for', 'with', 'by', 'from', 'and', 'or', 'but', 'so', 'that', 'this', 'these', 'those', 'it', 'its', "it's", 'as', 'if', 'than', 'then', 'into', 'onto', 'up', 'out', 'about', 'will', 'would', 'can', 'could', 'should', 'shall', 'may', 'might', 'must', 'there', 'their', 'which', 'who', 'whom', 'what']);
 /** Dictionary words that, written without an apostrophe, are nearly always a contraction. */
 const APOSTROPHE_OK = new Set(['cant', 'wont']);
 /** Words whose apostrophe form means something else. */
@@ -32,7 +32,12 @@ function isApostropheFix(f: string, t: string): boolean {
 	// A possessive on a plural-looking word: "mums soup" → "mum's soup".
 	return t === `${f.slice(0, -1)}'s` && f.endsWith('s');
 }
-const VERB_FAMILIES =[new Set(['is', 'are', 'was', 'were', 'am', 'be', 'been', 'being']), new Set(['has', 'have', 'had', 'having']), new Set(['do', 'does', 'did', 'doing'])];
+/** Same tense, different agreement: "is/are/am", "was/were", "has/have", "do/does". */
+const AGREEMENT = [new Set(['is', 'are', 'am']), new Set(['was', 'were']), new Set(['has', 'have']), new Set(['do', 'does'])];
+/** The only words a grammar edit may swap one for another: articles. */
+const ARTICLES = new Set(['a', 'an', 'the']);
+/** Small words a grammar edit may add or drop ("went gym" → "went to the gym"). Never modals, conjunctions or negations. */
+const INSERTABLE = new Set(['a', 'an', 'the', 'to', 'of', 'in', 'on', 'at', 'for', 'with', 'by', 'from', 'is', 'are', 'am', 'was', 'were', 'be', 'it']);
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 /** Words as written, with edge punctuation stripped (apostrophes inside kept). */
@@ -71,10 +76,11 @@ function editDistance(a: string, b: string): number {
 	return dp[b.length];
 }
 
-function verbForm(a: string, b: string): boolean {
-	if (VERB_FAMILIES.some((f) => f.has(a) && f.has(b))) return true;
+/** Subject–verb agreement only ("she go" → "she goes", "they is" → "they are"). Tense is the owner's. */
+function agreementFix(a: string, b: string): boolean {
+	if (AGREEMENT.some((f) => f.has(a) && f.has(b))) return true;
 	const [s, l] = a.length <= b.length ? [a, b] : [b, a];
-	return ['s', 'es', 'ed', 'd', 'ing'].some((suf) => l === s + suf) || (s.endsWith('e') && l === s.slice(0, -1) + 'ing');
+	return l === `${s}s` || l === `${s}es` || (s.endsWith('y') && l === `${s.slice(0, -1)}ies`);
 }
 
 /** Multiset difference: what is in a but not b. */
@@ -94,15 +100,18 @@ function escapeRe(s: string): string {
 }
 
 // ── 1. mechanical clean ─────────────────────────────────────────────────────
-const KEEP_REPEATS = new Set(['had', 'that', 'is', 'do']);
+/** Stutters are small words said twice ("I I", "to to"). Repeated content words are kept: in Singlish they carry meaning ("can can", "very very"). */
+const STUTTERS = new Set(['i', 'a', 'an', 'the', 'to', 'and', 'but', 'so', 'it', 'we', 'my', 'he', 'she', 'they', 'you', 'in', 'on', 'of', 'at', 'for', 'like', 'um', 'uh']);
 
 function cleanParagraph(p: string): string {
 	let t = ` ${p.replace(/\s+/g, ' ')} `;
 	// "you know" / "I mean" only as asides: before a comma or the end of a sentence.
-	t = t.replace(/,?\s*\b(you know|i mean)\b\s*(?=[,.!?]|\s*$),?/gi, '');
+	// Only as asides: after a comma ("…silence, you know.") or opening a sentence ("You know, …").
+	// "I don't think you know." and "that's not what I mean." keep their words.
+	t = t.replace(/,\s*\b(you know|i mean)\b\s*(?=[,.!?]|\s*$)/gi, '');
 	t = t.replace(/(^\s*|[.!?]\s+)(you know|i mean),\s*/gi, '$1');
-	t = t.replace(/(^|[\s,])(?:um+|uh+|uhm|erm+|er|ah+|hmm+|hm|mm+)(?=[\s,.!?]|$),?/gi, '$1');
-	t = t.replace(/\b([\p{L}']+)(?:\s+\1\b)+/giu, (m, w: string) => (KEEP_REPEATS.has(w.toLowerCase()) ? m : w));
+	t = t.replace(/(^|[\s,])(?:um+|uh+|uhm|erm+)(?=[\s,.!?]|$),?/gi, '$1');
+	t = t.replace(/\b([\p{L}']+)(?:\s+\1\b)+/giu, (m, w: string) => (STUTTERS.has(w.toLowerCase()) ? w : m));
 	t = t.replace(/(^|[^\p{L}\p{N}'])i(?=$|[^\p{L}\p{N}]|'(m|ve|ll|d)\b)/gu, '$1I');
 	t = t.replace(/\s+([,.!?;:])/g, '$1').replace(/([,.!?;:])(?=[\p{L}])/gu, '$1 ');
 	t = t.replace(/\s{2,}/g, ' ').trim().replace(/^[,;:\s]+/, '').replace(/,+(?=[.!?]|$)/g, '');
@@ -172,11 +181,11 @@ function classCheck(cls: EditClass, F: string[], T: string[]): string | null {
 			if (f.length === t.length) {
 				for (let i = 0; i < f.length; i++) {
 					if (f[i] === t[i]) continue;
-					if (!(FUNCTION_WORDS.has(f[i]) && FUNCTION_WORDS.has(t[i])) && !verbForm(f[i], t[i])) return 'grammar edit changes a content word';
+					if (!(ARTICLES.has(f[i]) && ARTICLES.has(t[i])) && !agreementFix(f[i], t[i])) return 'grammar edit changes a word or its tense';
 				}
 				return null;
 			}
-			return [...minus(f, t), ...minus(t, f)].every((w) => FUNCTION_WORDS.has(w)) ? null : 'grammar edit adds or removes a content word';
+			return [...minus(f, t), ...minus(t, f)].every((w) => INSERTABLE.has(w)) ? null : 'grammar edit adds or removes a word that carries meaning';
 		}
 	}
 }
@@ -190,7 +199,7 @@ function changedCount(cls: EditClass, F: string[], T: string[]): number {
 	if (cls !== 'grammar') return 0;
 	const f = lower(F);
 	const t = lower(T);
-	if (f.length === t.length) return f.filter((w, i) => w !== t[i] && !verbForm(w, t[i]) && !isApostropheFix(w, t[i])).length;
+	if (f.length === t.length) return f.filter((w, i) => w !== t[i] && !agreementFix(w, t[i]) && !isApostropheFix(w, t[i])).length;
 	return Math.max(minus(f, t).length, minus(t, f).length);
 }
 
