@@ -4,16 +4,18 @@
 	import { onDestroy } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { CHECKIN_QUESTIONS } from '$lib/checkin-questions';
-	import { api, outbox } from '$lib/client/api';
+	import { api, outbox, type Capture } from '$lib/client/api';
+	import NoticedChips from './NoticedChips.svelte';
+	import Check from './ui/Check.svelte';
 	import { checkin } from '$lib/client/checkin.svelte';
 	import { clearDraft, loadDraft, saveDraft, type CheckinDraft } from '$lib/client/checkin-draft';
 	import { RecorderError, startRecording, type Recording } from '$lib/client/recorder';
 	import Icon from './ui/Icon.svelte';
 
-	type Step = { kind: 'one-thing' } | { kind: 'question'; id: string; text: string; hint: string } | { kind: 'finish' } | { kind: 'review' };
+	type Step = { kind: 'three' } | { kind: 'one-thing' } | { kind: 'question'; id: string; text: string; hint: string } | { kind: 'finish' } | { kind: 'review' };
 
 	const steps = $derived<Step[]>([
-		...(checkin.intention ? [{ kind: 'one-thing' } as Step] : []),
+		...(checkin.priorities.length ? [{ kind: 'three' } as Step] : checkin.intention ? [{ kind: 'one-thing' } as Step] : []),
 		...CHECKIN_QUESTIONS.map((q) => ({ kind: 'question', id: q.id, text: q.text, hint: q.hint }) as Step),
 		{ kind: 'finish' },
 		{ kind: 'review' }
@@ -85,15 +87,54 @@
 		if (heard) draft.answers[id] = [draft.answers[id]?.trim(), heard].filter(Boolean).join(' ');
 	}
 
+	// After saving, Alfred reads the page; what it notices is shown right here.
+	let noticed = $state<Capture | null>(null);
+	let reading = $state(false);
+	let chips = $state<NoticedChips | null>(null);
+
+	async function toggleThree(i: number) {
+		const p = checkin.priorities[i];
+		p.done = !p.done;
+		await api.patch('tasks', p.task_id, { status: p.done ? 'done' : 'todo' }).catch(() => (p.done = !p.done));
+	}
+
+	async function waitForNoticed(id: string) {
+		reading = true;
+		for (let i = 0; i < 15 && reading; i++) {
+			await new Promise((r) => setTimeout(r, 2000));
+			const c = await api.capture(id).catch(() => null);
+			if (c && c.capture.status !== 'processing') {
+				if (['review', 'question'].includes(c.capture.status) && (c.capture.proposal?.items.length || c.capture.status === 'question')) noticed = c.capture;
+				break;
+			}
+		}
+		reading = false;
+		if (!noticed) finish();
+	}
+
+	function finish() {
+		reading = false;
+		if (chips?.pending()) void chips.save();
+		noticed = null;
+		checkin.close();
+		loadedFor = '';
+		void invalidateAll();
+		void goto('/');
+	}
+
 	async function save() {
 		saving = true;
 		try {
-			await api.post('/api/checkin', { date: checkin.date, answers: draft.answers, mood: draft.mood, tomorrow: draft.tomorrow, oneThing: draft.oneThing });
+			const r = await api.post<{ captureId: string | null; created: boolean }>('/api/checkin', {
+				date: checkin.date,
+				answers: draft.answers,
+				mood: draft.mood,
+				tomorrow: draft.tomorrow,
+				oneThing: draft.oneThing
+			});
 			clearDraft(checkin.date);
-			checkin.close();
-			loadedFor = '';
-			await invalidateAll();
-			await goto('/');
+			if (r.captureId && r.created) void waitForNoticed(r.captureId);
+			else finish();
 		} catch {
 			note = "Couldn't save just now. Your answers are kept on this device; try again in a moment.";
 		} finally {
@@ -112,7 +153,21 @@
 	const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 </script>
 
-{#if checkin.open && step}
+{#if checkin.open && (reading || noticed)}
+	<div class="fixed inset-0 z-50 flex flex-col bg-page" role="dialog" aria-modal="true" aria-label="Evening check-in saved">
+		<div class="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-6 px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+			<p class="eyebrow">Saved to your journal</p>
+			{#if noticed}
+				<h1 class="text-[1.75rem]">Anything to keep?</h1>
+				<NoticedChips bind:this={chips} capture={noticed} onchange={(c) => (c.status === 'review' || c.status === 'question' ? (noticed = c) : finish())} />
+			{:else}
+				<h1 class="text-[1.75rem]">Goodnight.</h1>
+				<p class="flex items-center gap-2 text-muted"><span class="h-2 w-2 animate-pulse rounded-full bg-accent"></span>Alfred is reading it for anything to keep…</p>
+			{/if}
+			<button type="button" class="btn-ghost w-full" onclick={finish}>{noticed ? 'Done' : 'Close'}</button>
+		</div>
+	</div>
+{:else if checkin.open && step}
 	<div class="fixed inset-0 z-50 flex flex-col bg-page" role="dialog" aria-modal="true" aria-label="Evening check-in">
 		<div class="mx-auto flex w-full max-w-xl flex-1 flex-col px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
 			<div class="flex h-12 items-center justify-between">
@@ -130,7 +185,21 @@
 			</div>
 
 			<div class="flex flex-1 flex-col justify-center gap-6 py-6">
-				{#if step.kind === 'one-thing'}
+				{#if step.kind === 'three'}
+					<p class="eyebrow">This morning you picked</p>
+					<h1 class="text-[1.75rem]">Which of your three got done?</h1>
+					<ul class="rows">
+						{#each checkin.priorities as p, i (p.task_id)}
+							<li class="row">
+								<Check checked={p.done} label="{p.done ? 'Not done' : 'Done'}: {p.title}" onclick={() => toggleThree(i)} />
+								<span class="flex-1 leading-snug {p.done ? 'text-muted line-through' : ''}">{p.title}</span>
+							</li>
+						{/each}
+					</ul>
+					<p class="text-sm text-muted">
+						{checkin.priorities.filter((p) => p.done).length} of {checkin.priorities.length}. Whatever the number, the next questions are where the learning is.
+					</p>
+				{:else if step.kind === 'one-thing'}
 					<p class="eyebrow">This morning you said</p>
 					<p class="serif text-2xl leading-snug">“{checkin.intention}”</p>
 					<p class="text-muted">Did it happen?</p>

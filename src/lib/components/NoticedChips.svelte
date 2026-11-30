@@ -6,7 +6,26 @@
 
 	let { capture, onchange }: { capture: Capture; onchange: (c: Capture) => void } = $props();
 
-	const KIND: Record<string, string> = { task: 'to do', goal: 'goal', habit: 'new habit', habit_checkin: 'done today', idea: 'idea', memory: 'to remember', note: 'note' };
+	const KIND: Record<string, string> = {
+		task: 'to do',
+		goal: 'goal',
+		habit: 'new habit',
+		habit_checkin: 'done today',
+		event: 'on the calendar',
+		person_note: 'to remember about',
+		idea: 'idea',
+		memory: 'to remember',
+		note: 'note'
+	};
+	function detail(it: ProposedItem): string {
+		const bits = [it.kind === 'person_note' && it.person ? `${KIND[it.kind]} ${it.person}` : KIND[it.kind]];
+		if (it.due_date) bits.push(when(it.due_date) + (it.time ? ` ${it.time}` : ''));
+		if (it.kind === 'habit' && it.frequency) bits.push(it.frequency);
+		if (it.kind === 'event' && it.person) bits.push(`with ${it.person}`);
+		if (it.amount !== null && it.amount !== undefined) bits.push(`${it.amount}${it.unit ? ` ${it.unit}` : ''}`);
+		if (it.duplicate_of_id) bits.push('looks like something you already have');
+		return bits.join(' · ');
+	}
 	const items = $derived((capture.proposal?.items ?? []).slice(0, 3));
 	const more = $derived(Math.max(0, (capture.proposal?.items.length ?? 0) - 3));
 
@@ -78,7 +97,7 @@
 						</span>
 						<span class="flex flex-1 flex-col">
 							<span class="leading-snug">{it.title}</span>
-							<span class="text-xs text-muted">{KIND[it.kind]}{it.due_date ? ' · ' + when(it.due_date) : ''}{it.duplicate_of_id ? ' · looks like something you already have' : ''}</span>
+							<span class="text-xs text-muted">{detail(it)}</span>
 						</span>
 					</button>
 					{#if it.kind === 'task' && chosen[i]}

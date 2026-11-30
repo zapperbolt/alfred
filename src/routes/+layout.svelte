@@ -23,8 +23,20 @@
 		{ href: '/journal', label: 'Journal', icon: 'book' },
 		{ href: '/more', label: 'More', icon: 'grid' }
 	];
-	const SIDE = [...TABS.slice(0, 4), { href: '/goals', label: 'Goals' }, { href: '/notes', label: 'Notes' }, { href: '/inbox', label: 'Inbox' }, { href: '/ask', label: 'Ask' }, { href: '/settings', label: 'Settings' }];
-	const MORE = ['/more', '/goals', '/notes', '/inbox', '/ask', '/settings'];
+	const SIDE = [
+		...TABS.slice(0, 4),
+		{ href: '/calendar', label: 'Calendar' },
+		{ href: '/goals', label: 'Goals' },
+		{ href: '/people', label: 'People' },
+		{ href: '/notes', label: 'Notes' },
+		{ href: '/timeline', label: 'Timeline' },
+		{ href: '/reviews', label: 'Reviews' },
+		{ href: '/patterns', label: 'Patterns' },
+		{ href: '/inbox', label: 'Inbox' },
+		{ href: '/ask', label: 'Ask' },
+		{ href: '/settings', label: 'Settings' }
+	];
+	const MORE = ['/more', '/calendar', '/goals', '/people', '/notes', '/timeline', '/reviews', '/patterns', '/inbox', '/ask', '/settings'];
 	const active = (href: string) =>
 		href === '/' ? page.url.pathname === '/' : href === '/more' ? MORE.some((p) => page.url.pathname.startsWith(p)) : page.url.pathname.startsWith(href);
 
@@ -71,7 +83,7 @@
 
 {#if data.authed}
 	<div class="min-h-dvh md:flex">
-		<nav class="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-1 border-r border-line px-4 py-8 md:flex" aria-label="Main">
+		<nav class="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line px-4 py-8 md:flex" aria-label="Main">
 			<p class="serif mb-6 px-3 text-2xl">Alfred</p>
 			{#each SIDE as t (t.href)}
 				<a href={t.href} class="flex h-10 items-center rounded-xl px-3 text-sm {active(t.href) ? 'bg-well font-semibold text-ink' : 'text-muted hover:text-ink'}" aria-current={active(t.href) ? 'page' : undefined}>{t.label}</a>

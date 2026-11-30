@@ -48,5 +48,16 @@
 			{/if}
 		</div>
 		{#if data.capture}<p class="text-xs text-muted">The words exactly as you {data.capture.source === 'voice' ? 'said' : 'typed'} them stay in the Inbox even if you delete this page.</p>{/if}
+		{#if data.related.length}
+			<section class="flex flex-col gap-3" aria-label="You wrote about this before">
+				<p class="eyebrow">You wrote about this before</p>
+				{#each data.related as r (r.id)}
+					<a href="/journal/{r.id}" class="flex flex-col gap-1 rounded-2xl bg-well px-4 py-3">
+						<span class="text-xs text-muted">{long(r.date)}</span>
+						<span class="serif line-clamp-3 leading-snug">{r.body}</span>
+					</a>
+				{/each}
+			</section>
+		{/if}
 	{/if}
 </main>

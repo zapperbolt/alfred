@@ -8,6 +8,9 @@ import { onThisDay } from './records/journal';
 import { listNotes } from './records/notes';
 import { listTasks } from './records/tasks';
 import { checkinStatus, lastNightDifferently } from './checkin';
+import { getDay, morningStatus } from './morning';
+import { nudges } from './nudges';
+import { eventsBetween } from './records/events';
 import { intentionFor, isWeekReviewTime, latestPageToday, nextFollowUp, weekInWords } from './rituals';
 
 export type TodayMode = 'morning' | 'day' | 'evening';
@@ -64,10 +67,31 @@ export async function loadToday(db: D1Database, tz: string, now: Date = new Date
 				}
 			: null;
 
+	const ORDER = { morning: 0, anytime: 1, evening: 2 } as const;
+	const habitsToday = habits.filter((h) => h.dueToday || h.doneToday).sort((a, b) => ORDER[a.time_of_day] - ORDER[b.time_of_day]);
+	const upcoming = await eventsBetween(db, today, addDays(today, 3));
+	const day = await getDay(db, today);
+	const openToday = allToday.filter((t) => !overdue.includes(t));
+	const plannedMin = openToday.reduce((n, t) => n + (t.estimate_min ?? 0), 0);
+	const review = await db
+		.prepare("SELECT period, kind FROM reviews WHERE created_at >= ? ORDER BY end_date DESC LIMIT 1")
+		.bind(new Date(now.getTime() - 2 * 86_400_000).toISOString())
+		.first<{ period: string; kind: string }>();
+
 	return {
 		date,
 		today,
 		overview,
+		morning: { status: await morningStatus(db, tz, now), day },
+		eventsToday: upcoming.filter((e) => e.date === today),
+		comingUp: upcoming.filter((e) => e.date > today),
+		overdue: welcomeBack ? [] : overdue,
+		openToday,
+		plannedMin,
+		dayHours: settings.day_hours,
+		habitsToday,
+		nudges: (await nudges(db, tz, now, !!settings.honest)).slice(0, 3),
+		review,
 		checkin: await checkinStatus(db, tz, now),
 		greeting,
 		mode,

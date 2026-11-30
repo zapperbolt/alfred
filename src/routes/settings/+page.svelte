@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -26,6 +27,38 @@
 		const r = await api.post<{ result: string }>('/api/reflect').catch((e: Error) => ({ result: e.message }));
 		note = r.result === 'written' ? 'Done. Have a look on Today.' : r.result === 'paused' ? "Alfred's AI is resting until tomorrow." : r.result === 'empty' ? 'Nothing was written yesterday.' : r.result;
 	}
+	// Notifications: on iPhone they work once Alfred is added to the Home Screen (iOS 16.4+).
+	let pushNote = $state('');
+	let pushBusy = $state(false);
+	let canPush = $state(true);
+	onMount(() => (canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window));
+	function keyBytes(b64: string) {
+		const s = atob(b64.replace(/-/g, '+').replace(/_/g, '/'));
+		return Uint8Array.from(s, (c) => c.charCodeAt(0));
+	}
+	async function enablePush() {
+		pushBusy = true;
+		pushNote = '';
+		try {
+			if ((await Notification.requestPermission()) !== 'granted') {
+				pushNote = 'Notifications are blocked. Allow them for Alfred in your phone or browser settings.';
+				return;
+			}
+			const reg = await navigator.serviceWorker.ready;
+			const { key } = (await (await fetch('/api/push')).json()) as { key: string };
+			const existing = await reg.pushManager.getSubscription();
+			const sub = existing ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) }));
+			await api.post('/api/push', sub.toJSON() as Record<string, unknown>);
+			const r = await api.post<{ sent: number }>('/api/push/test');
+			pushNote = r.sent ? 'On. A test notification is on its way.' : 'Saved, but the test did not arrive. Try again in a minute.';
+			await invalidateAll();
+		} catch {
+			pushNote = "Couldn't turn notifications on here. On iPhone, add Alfred to your Home Screen first, then open it from there.";
+		} finally {
+			pushBusy = false;
+		}
+	}
+	const HOURS = Array.from({ length: 24 }, (_, h) => ({ h, label: `${String(h).padStart(2, '0')}:00` }));
 	const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Not yet');
 </script>
 
@@ -59,6 +92,44 @@
 			</label>
 			<button class="btn-ghost">Save</button>
 		</form>
+	</section>
+
+	<section class="card flex flex-col gap-4">
+		<h2 class="text-lg">How Alfred looks out for you</h2>
+		<form method="POST" action="?/alfred" use:enhance class="flex flex-col gap-4">
+			<label class="flex items-start gap-3">
+				<input type="checkbox" name="honest" checked={data.honest} class="mt-1 h-5 w-5 accent-[var(--color-accent)]" />
+				<span class="flex flex-col"><span class="font-medium">Honest mode</span><span class="text-sm text-muted">Alfred calls out excuses, pushed-back tasks and promises you made to yourself. Direct, never shaming.</span></span>
+			</label>
+			<div class="grid grid-cols-2 gap-3">
+				<label><span class="label">Morning reminder</span>
+					<select name="morning_hour" class="field" value={String(data.morningHour)}>
+						<option value="-1">Off</option>{#each HOURS.slice(4, 12) as o (o.h)}<option value={String(o.h)}>{o.label}</option>{/each}
+					</select>
+				</label>
+				<label><span class="label">Evening check-in</span>
+					<select name="evening_hour" class="field" value={String(data.eveningHour)}>
+						<option value="-1">Off</option>{#each HOURS.slice(17, 24) as o (o.h)}<option value={String(o.h)}>{o.label}</option>{/each}
+					</select>
+				</label>
+			</div>
+			<label><span class="label">Hours you have for tasks on a normal day</span>
+				<select name="day_hours" class="field" value={String(data.dayHours)}>{#each Array.from({ length: 16 }, (_, i) => i + 1) as n (n)}<option value={String(n)}>{n} hours</option>{/each}</select>
+			</label>
+			<button class="btn-ghost w-full">Save</button>
+		</form>
+		<div class="flex flex-col gap-2 border-t border-line pt-4">
+			<p class="font-medium">Notifications</p>
+			<p class="text-sm text-muted">
+				{data.devices ? `On for ${data.devices} ${data.devices === 1 ? 'device' : 'devices'}.` : 'Off.'} Morning overview, evening check-in, events within the hour, and at most one nudge a day.
+			</p>
+			{#if canPush}
+				<button type="button" class="btn-ghost w-full" disabled={pushBusy} onclick={enablePush}>{data.devices ? 'Turn on for this device too' : 'Turn on notifications'}</button>
+			{:else}
+				<p class="text-sm text-muted">This browser can't receive them. On iPhone, add Alfred to your Home Screen and open it from there.</p>
+			{/if}
+			{#if pushNote}<p class="text-sm text-muted" role="status">{pushNote}</p>{/if}
+		</div>
 	</section>
 
 	<section class="card flex flex-col gap-4">

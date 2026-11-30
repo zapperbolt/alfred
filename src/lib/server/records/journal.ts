@@ -80,3 +80,31 @@ export async function onThisDay(db: D1Database, today: string): Promise<{ label:
 	}
 	return out;
 }
+
+const COMMON = new Set(
+	'about after again also always another because been before being between both could didn t does doing done down each even every from going gonna have having into just know like little made make maybe more most much need never only other really said same should since some still such than that their them then there these they thing things think this those though through today tomorrow very want wanted was were what when where which while will with without would yeah your yesterday feel felt really'.split(' ')
+);
+
+/** Earlier pages about the same things: "you wrote about this before". */
+export async function relatedPages(db: D1Database, id: string, limit = 3): Promise<{ id: string; date: string; body: string }[]> {
+	const page = await db.prepare('SELECT date, body FROM journal WHERE id = ?').bind(id).first<{ date: string; body: string }>();
+	if (!page) return [];
+	const words = [...new Set(page.body.toLowerCase().match(/[\p{L}]{5,}/gu) ?? [])].filter((w) => !COMMON.has(w)).sort((a, b) => b.length - a.length).slice(0, 8);
+	if (words.length < 2) return [];
+	const q = words.map((w) => `"${w}"`).join(' OR ');
+	try {
+		const hits = (
+			await db
+				.prepare("SELECT s.ref_id AS id, j.date, j.body FROM search s JOIN journal j ON j.id = s.ref_id WHERE search MATCH ? AND s.kind = 'journal' AND j.id != ? AND j.date < ? AND j.quick = 0 ORDER BY bm25(search) LIMIT ?")
+				.bind(q, id, page.date, limit * 3)
+				.all<{ id: string; date: string; body: string }>()
+		).results;
+		// At least two shared words, so one common topic word alone doesn't count.
+		return hits
+			.filter((h) => words.filter((w) => h.body.toLowerCase().includes(w)).length >= 2)
+			.slice(0, limit)
+			.map((h) => ({ ...h, body: h.body.slice(0, 280) }));
+	} catch {
+		return [];
+	}
+}

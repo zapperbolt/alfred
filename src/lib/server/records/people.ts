@@ -21,7 +21,9 @@ export type Person = {
 
 export function isBirthday(s: unknown): s is string {
 	if (typeof s !== 'string') return false;
-	return isIsoDate(s) || (/^--\d{2}-\d{2}$/.test(s) && isIsoDate(`2000${s.slice(1)}`));
+	const text: string = s;
+	if (isIsoDate(text)) return true;
+	return /^--\d{2}-\d{2}$/.test(s) && isIsoDate(`2000${s.slice(1)}`);
 }
 
 /** Days until the next birthday (0 = today), or null. */

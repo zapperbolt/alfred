@@ -16,7 +16,12 @@ export const load: PageServerLoad = async ({ platform }) => {
 		model: s.ai_model ?? DEFAULT_CHAT_MODEL,
 		models: CHAT_MODELS.map((m) => ({ id: m.id, label: m.label })),
 		usage: Math.min(100, Math.round(((await usageToday(env.KV)) / ALFRED_DAILY_NEURONS) * 100)),
-		lastBackup: s.last_backup_at
+		lastBackup: s.last_backup_at,
+		honest: !!s.honest,
+		morningHour: s.morning_hour,
+		eveningHour: s.evening_hour,
+		dayHours: s.day_hours,
+		devices: ((await env.DB.prepare('SELECT COUNT(*) AS n FROM push_subscriptions').first<{ n: number }>())?.n ?? 0) as number
 	};
 };
 
@@ -26,6 +31,19 @@ export const actions: Actions = {
 		if (!Intl.supportedValuesOf('timeZone').includes(tz)) return fail(400, { error: 'Pick a timezone from the list.' });
 		await updateSettings(platform!.env.DB, { timezone: tz });
 		return { saved: 'timezone' };
+	},
+	alfred: async ({ request, platform }) => {
+		const f = await request.formData();
+		const hour = (k: string) => {
+			const n = Number(f.get(k));
+			return Number.isInteger(n) && n >= -1 && n <= 23 ? n : null;
+		};
+		const morning = hour('morning_hour');
+		const evening = hour('evening_hour');
+		const day = Number(f.get('day_hours'));
+		if (morning === null || evening === null || !(Number.isInteger(day) && day >= 1 && day <= 16)) return fail(400, { error: 'Pick times from the lists.' });
+		await updateSettings(platform!.env.DB, { honest: f.get('honest') === 'on' ? 1 : 0, morning_hour: morning, evening_hour: evening, day_hours: day });
+		return { saved: 'alfred' };
 	},
 	model: async ({ request, platform }) => {
 		const model = String((await request.formData()).get('model') ?? '');

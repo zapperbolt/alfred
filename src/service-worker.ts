@@ -44,3 +44,35 @@ sw.addEventListener('fetch', (event) => {
 		);
 	}
 });
+
+// Reminders from Alfred. The payload is only a title, a line and where to go.
+sw.addEventListener('push', (event) => {
+	let msg: { title?: string; body?: string; url?: string; tag?: string } = {};
+	try {
+		msg = event.data?.json() ?? {};
+	} catch {
+		msg = { body: event.data?.text() };
+	}
+	event.waitUntil(
+		sw.registration.showNotification(msg.title || 'Alfred', {
+			body: msg.body ?? '',
+			tag: msg.tag,
+			icon: '/icon-192.png',
+			badge: '/icon-192.png',
+			data: { url: msg.url && msg.url.startsWith('/') ? msg.url : '/' }
+		})
+	);
+});
+
+sw.addEventListener('notificationclick', (event) => {
+	event.notification.close();
+	const url = new URL((event.notification.data?.url as string) ?? '/', sw.location.origin).href;
+	event.waitUntil(
+		sw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+			for (const c of list) {
+				if ('focus' in c) return (c as WindowClient).navigate(url).then((w) => w?.focus());
+			}
+			return sw.clients.openWindow(url);
+		})
+	);
+});

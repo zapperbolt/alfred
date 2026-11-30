@@ -1,0 +1,96 @@
+<script lang="ts">
+	import { monthLabel } from '$lib/dates';
+	import EmptyState from '$lib/components/ui/EmptyState.svelte';
+	import PageHeader from '$lib/components/ui/PageHeader.svelte';
+	import Segmented from '$lib/components/ui/Segmented.svelte';
+	let { data } = $props();
+
+	let kind = $state<'week' | 'month'>('week');
+	const shown = $derived(data.reviews.filter((r) => r.kind === kind));
+	type Review = (typeof data.reviews)[number];
+
+	const dayMonth = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+	const heading = (r: Review) => (r.kind === 'week' ? `Week of ${dayMonth(r.start_date)}` : monthLabel(r.period.slice(0, 7)));
+	const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, ''));
+
+	function numbers(r: Review): { label: string; value: string }[] {
+		const s = r.stats;
+		const out = [
+			{ label: 'Tasks done', value: String(s.tasksDone) },
+			{ label: 'Days written', value: `${s.journalDays} of ${s.days}` }
+		];
+		if (s.moodAvg != null) out.push({ label: 'Mood', value: `${num(s.moodAvg)} out of 5` });
+		if (s.priorities?.picked) out.push({ label: 'Three things hit', value: `${s.priorities.hit} of ${s.priorities.picked}` });
+		return out;
+	}
+</script>
+
+<svelte:head><title>Reviews · Alfred</title></svelte:head>
+
+<main class="page">
+	<PageHeader title="Reviews" subtitle="A look back at each week and month, counted from what you did." back={{ href: '/more', label: 'More' }} />
+	<Segmented
+		label="Which reviews"
+		options={[
+			{ id: 'week', label: 'Weeks' },
+			{ id: 'month', label: 'Months' }
+		]}
+		value={kind}
+		onselect={(id) => (kind = id as 'week' | 'month')}
+	/>
+
+	{#each shown as r (r.period)}
+		<article class="card flex flex-col gap-5">
+			<h2>{heading(r)}</h2>
+			{#if r.paragraph}<p class="prose-page text-[1.0625rem]">{r.paragraph}</p>{/if}
+
+			<dl class="grid grid-cols-2 gap-x-4 gap-y-4">
+				{#each numbers(r) as n (n.label)}
+					<div>
+						<dt class="text-xs text-muted">{n.label}</dt>
+						<dd class="mt-0.5 font-medium">{n.value}</dd>
+					</div>
+				{/each}
+			</dl>
+
+			{#if r.stats.habits.length}
+				<div>
+					<p class="eyebrow mb-1">Habits</p>
+					<ul class="rows">
+						{#each r.stats.habits as h, i (i)}
+							<li class="flex min-h-10 items-center justify-between gap-3 text-sm">
+								<span>{h.name}</span><span class="text-muted tabular-nums">{h.done}/{h.expected}</span>
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
+
+			{#if r.stats.goals.length}
+				<div>
+					<p class="eyebrow mb-1">Goals</p>
+					<ul class="rows">
+						{#each r.stats.goals as g, i (i)}
+							<li class="flex min-h-10 items-center justify-between gap-3 text-sm">
+								<span>{g.title}</span><span class="text-muted tabular-nums">{num(g.from)} → {num(g.to)}{g.unit ? ` ${g.unit}` : ''}</span>
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
+
+			{#if r.stats.milestones.length}
+				<div>
+					<p class="eyebrow mb-1">Milestones</p>
+					<ul class="rows">
+						{#each r.stats.milestones as m, i (i)}
+							<li class="flex min-h-10 items-center text-sm">{m}</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
+		</article>
+	{:else}
+		<EmptyState text={kind === 'week' ? 'Your first weekly review arrives on Monday morning.' : 'Your first monthly review arrives on the 1st.'} />
+	{/each}
+</main>

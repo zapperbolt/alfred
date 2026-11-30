@@ -1,5 +1,5 @@
 import { getSettings } from '$lib/server/db';
-import { listTasks, type TaskFilter } from '$lib/server/records/tasks';
+import { listOverdue, listTasks, type TaskFilter } from '$lib/server/records/tasks';
 import { todayIn } from '$lib/time';
 import type { PageServerLoad } from './$types';
 
@@ -11,5 +11,6 @@ export const load: PageServerLoad = async ({ platform, url }) => {
 	const f = url.searchParams.get('f');
 	const filter: TaskFilter = FILTERS.includes(f as TaskFilter) ? (f as TaskFilter) : 'today';
 	const goals = (await db.prepare("SELECT id, title FROM goals WHERE status = 'active' ORDER BY title").all<{ id: string; title: string }>()).results;
-	return { filter, today, tasks: await listTasks(db, filter, today), goals, open: url.searchParams.get('open') };
+	const overdue = filter === 'today' ? await listOverdue(db, today) : [];
+	return { filter, today, tasks: await listTasks(db, filter, today), overdue, goals, open: url.searchParams.get('open') };
 };
