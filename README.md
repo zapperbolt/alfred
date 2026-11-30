@@ -65,7 +65,7 @@ Under each page, up to three one-tap chips appear: *Email Priya the deck · Thu 
 - **Hold me to this** on a task means Alfred asks you once, quoting your own words, whether it happened: *Done · Still on · Let go*. "Let go" is a perfectly good answer.
 
 ### 🌅 Today is a page, not a dashboard
-You see the date, one question for the morning or evening, and the mic. Below, quietly:
+You see the date, then your morning overview or tonight's check-in, and the mic. Below, quietly:
 
 - today's tasks;
 - habits as *2 of 3 this week*;
@@ -74,8 +74,29 @@ You see the date, one question for the morning or evening, and the mic. Below, q
 
 There are no streaks, red badges or overdue counts.
 
-### 🌙 One small evening ritual
-The evening page asks one hand-written question, never AI-generated, and (if you set one this morning) "Did the one thing happen?" Two optional extras: *one good thing* and a 1–5 mood. Everything is skippable, and a skipped question is never brought up again.
+### 🌙 Evening check-in
+The first time you open Alfred after 6pm, a calm check-in asks a few hand-written questions, one at a time. None of them are written by AI:
+
+- Did this morning's one thing happen?
+- How did today go?
+- What went well?
+- What didn't get done, or didn't go to plan?
+- What would you do differently tomorrow?
+- What are you grateful for?
+- Anything else on your mind?
+
+Answer by voice or typing, or skip any of them. It ends with a 1–5 mood and **one thing for tomorrow**, and your answers become **one journal page in your words**, with the questions as small headings. If you close it, a card on Today waits quietly until midnight.
+
+### ☀️ Morning overview
+Before noon, Today opens with **Your day**:
+
+- your one thing, carried over from last night
+- what's due
+- habits still to do this week (*Gym · 2 more*)
+- any task you asked Alfred to hold you to
+- what you said last night you'd do differently, quoted back
+
+It never lists what you missed.
 
 ### 🔁 Consistency without guilt
 - **Weekly habits:** "4 of 5 this week" and "weeks on target". A missed day is an empty circle, never red, and never resets anything.

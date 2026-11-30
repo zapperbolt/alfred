@@ -277,3 +277,30 @@ The orchestrator ran every falsifying test against commit 83cb952. It is in `src
 ### False-claims log (delta)
 
 - **F3. IV-C6:** "The hourly job and a manual retry can sort the same capture twice." Its falsifying test passed against 83cb952. A retry claims only `failed` or `waiting` captures, and the cron reads `waiting` after the retry's update, so the capture is sorted once.
+
+## Amendment 1 (2026-11-30): the owner's decision on guided reflection
+
+The owner asked for a guided evening reflection and a morning overview. The owner's decision overrides the senate on these points. The design is `docs/superpowers/specs/2026-11-30-alfred-checkin-ui-design.md`.
+
+- **D14 is amended.** The daily ritual is now an **evening check-in**: several fixed, hand-written questions, asked one at a time:
+  - Did the one thing happen?
+  - How did today go?
+  - What went well?
+  - What didn't get done, or didn't go to plan?
+  - What would you do differently tomorrow?
+  - What are you grateful for?
+  - Anything else on your mind?
+
+  It ends with a mood tap and "one thing for tomorrow". Every question is skippable, and the draft is kept on the device. The check-in is saved as **one journal page in the owner's own words**, with the questions as headings.
+
+  It opens itself once per evening, the first time Alfred is opened after 18:00. After that, a card on Today offers it.
+- **R10 is partly lifted.** A multi-question evening flow is allowed. Required answers and AI-written or AI-chosen questions stay rejected (R9).
+- **D12 and D16 are kept in spirit.** The morning now shows a code-built **Your day** overview:
+  - one thing today, pre-filled from last night
+  - today's tasks
+  - habits still to do this week
+  - any held follow-up
+  - last night's "do differently", quoted back
+
+  It still never lists misses.
+- **Added to D3/D16.** Alfred's own check-in questions are never quoted back as the owner's words. This applies to "Your week in your own words" and to the nightly learnings. Tests: `rituals.test.ts`, `reflect.test.ts`.
