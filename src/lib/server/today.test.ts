@@ -65,9 +65,15 @@ describe('loadToday', () => {
 		const db = testDb();
 		expect((await loadToday(db, TZ, at('2026-11-30T09:00:00'))).welcomeBack).toBe(false);
 	});
+	it('week in words is hidden when the week has nothing to show', async () => {
+		const db = testDb();
+		await seed(db);
+		expect((await loadToday(db, TZ, at('2026-11-30T10:00:00'))).weekInWords).toBeNull();
+	});
 	it('week in words only Sunday evening and Monday', async () => {
 		const db = testDb();
 		await seed(db);
+		await db.prepare("INSERT INTO journal (id, date, title, body, created_at) VALUES ('w1', '2026-11-25', 't', 'A long walk home cleared my head today.', '2026-11-25T10:00:00Z'), ('w2', '2026-11-29', 't', 'Sunday felt slow and kind to me today.', '2026-11-29T10:00:00Z')").run();
 		expect((await loadToday(db, TZ, at('2026-11-29T19:00:00'))).weekInWords).not.toBeNull(); // Sunday evening
 		expect((await loadToday(db, TZ, at('2026-11-29T10:00:00'))).weekInWords).toBeNull(); // Sunday morning
 		expect((await loadToday(db, TZ, at('2026-11-30T10:00:00'))).weekInWords).not.toBeNull(); // Monday

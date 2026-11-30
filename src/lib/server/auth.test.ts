@@ -3,7 +3,7 @@ import { isPublicPath } from './auth';
 
 describe('which paths need no session', () => {
 	it('sign-in, setup and the PWA shell are public', () => {
-		for (const p of ['/login', '/login/', '/login/passkey', '/setup', '/manifest.webmanifest', '/service-worker.js', '/icon-192.png', '/icon.svg', '/apple-touch-icon.png'])
+		for (const p of ['/login', '/login/', '/login/passkey', '/setup', '/manifest.webmanifest', '/service-worker.js', '/icon-192.png', '/icon.svg', '/apple-touch-icon.png', '/favicon.ico'])
 			expect(isPublicPath(p), p).toBe(true);
 	});
 	it('everything else needs a session', () => {

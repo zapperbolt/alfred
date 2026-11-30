@@ -1,4 +1,8 @@
 @import 'tailwindcss';
+/* Tests and server code hold strings like "[task:t1]" that are not classes. */
+@source not "./**/*.test.ts";
+@source not "./lib/server";
+@source not "./lib/markdown.ts";
 
 /* Alfred is a quiet page, not a dashboard: warm paper, ink, one candle-like accent. */
 @theme {

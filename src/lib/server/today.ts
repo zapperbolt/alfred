@@ -66,8 +66,13 @@ export async function loadToday(db: D1Database, tz: string, now: Date = new Date
 		important,
 		onThisDay: ago,
 		moodPage: moodPage ? { id: moodPage.id, mood: moodPage.mood } : null,
-		weekInWords: isWeekReviewTime(tz, now, hour) ? await weekInWords(db, date) : null
+		weekInWords: isWeekReviewTime(tz, now, hour) ? worthShowing(await weekInWords(db, date)) : null
 	};
+}
+
+/** An empty week is not shown at all: no "you wrote nothing" card. */
+function worthShowing(w: Awaited<ReturnType<typeof weekInWords>>) {
+	return w.quotes.length || w.kept.length || w.letGo.length || w.habits.some((h) => h.done) ? w : null;
 }
 
 export type Today = Awaited<ReturnType<typeof loadToday>>;

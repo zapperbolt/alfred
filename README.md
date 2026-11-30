@@ -1,116 +1,82 @@
 # Alfred
 
-Open Alfred, speak your thoughts, and they get organised into Notion.
+A quiet place for your thoughts. Speak or type, and Alfred keeps it as a journal page **in your own words**. It also notices the practical things in what you said (tasks, habits, ideas) and offers them as one-tap chips. It runs on your own domain, at **https://alfred.trail.gripe**, as a home-screen app on iPhone and in Safari on a Mac.
 
-**The iPhone app (`ios/`) is the main app and needs no server.** It calls Claude and Notion directly with your own keys, stored in the iPhone's Keychain. Hosting, database and sign-in all cost nothing; the only cost is Claude usage (a fraction of a cent per capture on Haiku 5.5).
+Everything runs on your Cloudflare account: Workers, D1, KV and Workers AI. There are no other services or API keys.
 
-- **`ios/`**: native SwiftUI iPhone app. On-device speech recognition, Claude extraction, Notion setup and writes, captures kept on the phone.
-- **`backend/`, `frontend/`, `supabase/`**: the earlier server-based version (FastAPI + Next.js PWA). Not needed for the iPhone app; kept for a possible multi-user or web version later.
+## How it feels
 
-Notion is the source of truth for your organised information.
+- **Two taps to a saved page.** Tap the mic and talk. Tap Done. Your words are already saved, lightly tidied (stutters, "um", capitals). Underneath, "Alfred noticed" shows up to three chips. Tap the ones you want, or ignore them.
+- **Your words stay yours.** Alfred never rewrites an entry. The AI can only *suggest* small fixes: spelling, "she go" → "she goes", missing apostrophes. Code rejects any fix that touches a negation, a number, a name, a pronoun or a swear word, or that swaps in a different word. **As said** shows exactly what you said, and changed words are faintly underlined.
+- **Today is a page, not a dashboard.** You see the date, one question for the morning or evening, and the mic. Below, quietly: today's tasks, habits as "2 of 3 this week", and Important notes.
+- **Consistency without guilt.**
+  - Habits are counted by the week, never as a streak that resets.
+  - Every habit can have a 2-minute version.
+  - Your evening is one optional page.
+  - "Hold me to this" on a task means Alfred asks you once, quoting your own words: Done / Still on / Let go.
+  - After three days away there is no backlog, just *Welcome back* and an optional *Start fresh*.
+  - On Sunday evening and Monday, *Your week in your own words* shows your own sentences.
+- **Nightly learnings** quote you back with one question. Each quote is checked in code to be really yours.
+- **Ask Alfred** searches everything and answers from your own records, with links.
 
-## iPhone app setup
+The decisions behind all of this are in [`docs/senate/alfred-features-RATIFIED.md`](docs/senate/alfred-features-RATIFIED.md). The design is in [`docs/superpowers/specs/`](docs/superpowers/specs/).
 
-1. **Claude key:** console.anthropic.com → API keys. Paste it in Alfred → Settings. Choose Haiku 5.5 (cheapest) or Opus 5.5 (smartest).
-2. **Notion:** notion.so/profile/integrations → New integration (Internal) → copy the secret. In Notion, open any page → ••• → Connections → add the integration. Paste the secret in Alfred → Settings → **Set up Alfred in Notion**.
-3. Tap the mic and talk.
+## Costs and the AI allowance
 
-Build and install (from a Mac with Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen)):
+Alfred stays inside the Workers free plan and the Workers AI free allowance of 10,000 neurons a day. That allowance is **shared with Trail** on the same account, so Alfred caps itself at half of it.
 
-```bash
-cd ios && xcodegen generate && open Alfred.xcodeproj
-```
+- At 70% of its share, these pause until the allowance resets at 08:00 Singapore time: tidying entries, Ask, nightly learnings and "Generate now".
+- At 100%, sorting and transcription pause too. New entries are still saved instantly and sorted the next morning.
+- Settings shows today's use.
 
-Pick your iPhone and press Run. With a free Apple ID, the install expires after 7 days; run it again to renew.
+Rough costs:
 
-## How a capture flows (server version)
-
-1. You speak or type. Voice is transcribed on the server (OpenAI `gpt-4o-transcribe`) when `OPENAI_API_KEY` is set. Otherwise the browser's own speech recognition does it.
-2. The backend saves the raw input right away (it is never modified) and processes it in the background:
-   - It fetches your open tasks, active goals and habits from Notion as context.
-   - Claude (`claude-opus-5-5`, structured output) splits the input into tasks, goals, habits, habit check-ins, journal entries, ideas, memories or plain notes. It resolves dates in your timezone, flags duplicates and asks a question when something is ambiguous.
-3. You review the summary: change types, titles, dates and priorities, untick items, or answer Alfred's question.
-4. **Save to Notion** creates an Inbox entry (original input, Alfred's summary, what was filed where). Each record links back to that entry through its `Source` relation. If every item is unticked, the input is still saved as a note.
-
-Failures never drop your words. A failed AI step offers a retry or "Save to Inbox as is". A failed Notion save can be retried without creating duplicates. A failed voice upload keeps the recording for a retry.
-
-## Notion structure
-
-On first connect, Alfred creates an **Alfred** page containing these databases:
-
-| Database | Key properties |
+| Action | Approximate cost |
 |---|---|
-| Inbox | Original Input, Alfred Summary, Input (Voice/Text), Status, Captured |
-| Tasks | Description, Priority, Due, Status, Project, Goal ↔ Goals, Source |
-| Journal | Date, Type, Tags, Source |
-| Goals | Horizon, Status, Target Date, Progress, Milestones, Tasks/Habits backlinks |
-| Habits | Frequency, Active, Goal ↔ Goals, Log backlinks |
-| Habit Log | Date, Habit ↔ Habits, Notes (tracking history) |
-| Ideas & Memories | Type (Idea/Memory/Insight), Details, Tags |
+| Typed capture, sorted on Llama 3.3 70B | about 150–200 neurons |
+| Tidying an entry, on Gemma 4 26B | a few neurons |
+| One minute of voice, on Whisper | about 47 neurons |
 
-It uses Notion API version `2026-03-11` (data sources, Markdown page bodies).
+## Run it locally
 
-## Run the server version locally
-
-Requirements: Python 3.12+, Node 20+.
+Requirements: Node 22 or later, and `npx wrangler login` on your personal Cloudflare account. Workers AI always runs remotely, even in local dev, and counts against the shared allowance.
 
 ```bash
-cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+npm install
+cp .dev.vars.example .dev.vars   # fill in SESSION_SECRET and SETUP_CODE
+npm run db:migrate:local
+npm run cf:dev                    # http://localhost:8787
 ```
+
+Tests and checks:
 
 ```bash
-cd backend && cp .env.example .env
+npm test
+npm run check
 ```
 
-In `backend/.env`, set `TOKEN_ENCRYPTION_KEY`. To generate one:
+`DEV_TOOLS=1` in `.dev.vars` enables `/api/dev/golden`. That route runs the golden cleanup set ([`src/lib/server/clean.fixtures.ts`](src/lib/server/clean.fixtures.ts)) against the real cleanup model, which is the launch check for AI tidying.
 
-```bash
-backend/.venv/bin/python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-```
+## Deploy (first time)
 
-Also set `ANTHROPIC_API_KEY`. With `ENVIRONMENT=development` and no `DATABASE_URL`, the API uses an in-memory store and a fixed dev user, so no Supabase is needed to try it.
+Each step creates something on your Cloudflare account.
 
-```bash
-cd backend && .venv/bin/uvicorn app.main:app --reload --port 8000
-```
+1. Run `npx wrangler whoami` and confirm it is the personal account that holds `trail.gripe`.
+2. Run `npx wrangler d1 create alfred` and `npx wrangler kv namespace create alfred`. Put both IDs in `wrangler.jsonc`.
+3. Run `npx wrangler secret put SESSION_SECRET` with a long random value, and `npx wrangler secret put SETUP_CODE` with a code only you know.
+4. Run `npx wrangler d1 migrations apply alfred --remote`.
+5. Run `npm run build && npx wrangler deploy`. The custom domain `alfred.trail.gripe` is created automatically. Trail is not touched.
+6. Open https://alfred.trail.gripe and enter the setup code. Choose a passcode, then add Face ID under Settings. On iPhone, tap Share → **Add to Home Screen**.
 
-```bash
-cd frontend && cp .env.example .env.local && npm install && npm run dev
-```
+## Layout
 
-Open http://localhost:3000.
+| Path | What it holds |
+|---|---|
+| `src/lib/server/` | Captures, cleanup and its guard, extraction, filing, records, rituals, reflection, cron, AI and usage guard, sign-in |
+| `src/lib/client/` | The outbox, which keeps unsent entries on the device; the recorder; API calls |
+| `src/lib/components/` | The capture sheet, entry page, chips and rituals |
+| `src/routes/` | Today, Tasks, Habits, Journal, Goals, Notes, Inbox, Ask, Settings, and the API |
+| `migrations/` | The D1 schema |
+| `worker/index.ts` | The Worker entry: the SvelteKit app plus the hourly cron |
 
-To test Notion locally, create a **public** integration at https://www.notion.so/profile/integrations. Add the redirect URI `http://localhost:8000/notion/callback`, then put its client ID and secret in `backend/.env`.
-
-Tests:
-
-```bash
-cd backend && .venv/bin/python -m pytest
-```
-
-## Deploy (server version)
-
-1. **Supabase**: create a project and run `supabase/schema.sql` in the SQL editor. Under Authentication → Email, edit the sign-in email template to include `{{ .Token }}`. Alfred signs in with a 6-digit code rather than a magic link, because links open in the browser instead of the installed app. Copy the project URL, the anon key, and the **transaction pooler** connection string (`DATABASE_URL`).
-2. **Render** (API): create a Blueprint from `render.yaml` and fill in the env vars. `API_URL` is the Render URL; `FRONTEND_URL` is the Vercel URL.
-3. **Notion**: add `https://<render-url>/notion/callback` as a redirect URI on the public integration.
-4. **Vercel** (app): import the repo with root directory `frontend`. Set `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-5. On your phone, open the Vercel URL and choose **Add to Home Screen**.
-
-## Configuration
-
-| Variable | Where | Purpose |
-|---|---|---|
-| `ANTHROPIC_API_KEY` | backend | Claude extraction |
-| `ALFRED_MODEL` / `ALFRED_EFFORT` | backend | Defaults `claude-opus-5-5` / `medium`; lower effort to make it faster |
-| `OPENAI_API_KEY` | backend | Optional server transcription |
-| `TOKEN_ENCRYPTION_KEY` | backend | Fernet key; Notion tokens are encrypted at rest |
-| `NOTION_CLIENT_ID` / `NOTION_CLIENT_SECRET` | backend | Notion OAuth |
-| `SUPABASE_URL` / `SUPABASE_ANON_KEY` / `DATABASE_URL` | backend | Auth verification, storage |
-
-Claude requests enable server-side refusal fallbacks (`fallbacks: "default"`). If Claude declines an input, the request is retried on a fallback model instead of failing.
-
-## Roadmap
-
-- **Phase 1 (built):** PWA, voice and text capture, AI extraction, Notion OAuth, database setup and writes, review and correction, duplicate flagging against open tasks, goals and habits.
-- **Phase 2:** deeper context (searching all databases, not just open items), updating existing records instead of only skipping duplicates, conversational memory ("what did I say about…").
-- **Phase 3:** nightly reflection, morning briefing, conversational task management, and a dashboard page with linked views.
+The earlier Notion-based versions (the FastAPI server, the Next.js app and the SwiftUI iPhone app) are in the git history before this rebuild.

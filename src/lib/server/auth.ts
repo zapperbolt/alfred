@@ -7,7 +7,8 @@ const PUBLIC = [
 	/^\/manifest\.webmanifest$/,
 	/^\/service-worker\.js$/,
 	/^\/icon[\w.-]*\.(png|svg)$/,
-	/^\/apple-touch-icon\.png$/
+	/^\/apple-touch-icon\.png$/,
+	/^\/favicon\.ico$/
 ];
 
 export function isPublicPath(path: string): boolean {
