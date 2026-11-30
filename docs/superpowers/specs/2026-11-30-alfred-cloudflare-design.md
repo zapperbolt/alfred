@@ -1,6 +1,19 @@
 # Alfred on Cloudflare — design
 
-Date: 2026-11-30. Status: draft for approval.
+Date: 2026-11-30. Status: approved, amended by the senate.
+
+> **Amended 2026-11-30 by `docs/senate/alfred-features-RATIFIED.md` (binding).** Where this doc and the ratified doc disagree, the ratified doc wins. The main changes:
+> - **Journal-first.** Every capture becomes a journal entry in your own words, written by code, not the AI.
+> - **Light cleanup with code-enforced limits.** Fillers and spelling are tidied, and the "As said" view is always available.
+> - **One-tap "Alfred noticed" chips** replace the review card. Nothing auto-files.
+> - **Habits count progress per week.** No day streaks.
+> - **One optional evening ritual**, with prompts from a fixed library.
+> - **Opt-in "Hold me to this" commitments.**
+> - **Welcome back** after a gap.
+> - **"Your week in your own words"**, built with no AI.
+> - **Learnings quote you, with each quote checked in code.**
+> - **The briefing is built in code** and never lists your slips.
+> - **One evening push reminder**, in Phase 2.
 
 ## Intent
 

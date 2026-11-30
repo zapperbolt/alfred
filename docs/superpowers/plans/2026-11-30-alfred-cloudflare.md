@@ -10,6 +10,88 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-alfred-cloudflare-design.md`. Read it before any task.
 
+## Senate amendments (binding — read before every task)
+
+`docs/senate/alfred-features-RATIFIED.md` is binding. Where it conflicts with a task below, **the ratified doc wins**. The changes per task are listed here, followed by the new tasks. `Dn` refers to the ratified decisions and `Rn` to the rejected options.
+
+- **Task 2 (schema):** add the following to `0001_init.sql`.
+  - `journal`: `clean_method TEXT NOT NULL DEFAULT 'mechanical'` (`mechanical|ai|owner`), `clean_model TEXT`, `clean_version INTEGER`, `applied_edits TEXT` (JSON), `quick INTEGER NOT NULL DEFAULT 0`, `mood INTEGER` (1–5, nullable). Extend `type` with `intention`.
+  - `habits.minimum TEXT`; `habit_log.minimum INTEGER NOT NULL DEFAULT 0`.
+  - `tasks.hold INTEGER NOT NULL DEFAULT 0`, `tasks.follow_up TEXT` (`null|asked|done|still_on|let_go`), `tasks.follow_up_at TEXT`.
+  - `settings.last_capture_at TEXT`.
+  - `search` indexes both the raw text (kind `capture`) and the cleaned text (kind `journal`).
+  - Push tables are **not** added here. They go in Task 18.
+- **Task 4 (AI):**
+  - Add `CLEAN_MODEL` (default `@cf/google/gemma-4-26b-a4b-it`, confirmed by the Task 5b golden run).
+  - Add `AiUse` `'clean'`. `allowed(state,'clean')` needs `ok` (D20).
+  - Cleanup calls **never retry**.
+- **Task 5 (extraction):**
+  - The AI's kinds become `['task','goal','habit','habit_checkin','idea','memory','note']`. `journal` is removed (D1).
+  - Extraction reads `raw_input` only.
+  - The prompt wraps the entry in `<<<ENTRY … ENTRY>>>` and states that it is data, not instructions (D7).
+  - `ProposedItem` loses `journal`. `validateProposal` never fails the proposal over one bad item; it drops that item.
+- **NEW Task 5b (below):** cleanup, meaning the mechanical clean, the edit guard and the golden set.
+- **Task 6 (captures):**
+  - `createCapture` writes the capture **and** its `journal` row in one batch. The body is `mechanicalClean(raw)`, the title is `titleFrom(raw)`, and the date is today in the owner's timezone (D1, D2). It also updates `settings.last_capture_at`.
+  - `processCapture` runs extraction and, if `allowed('clean')` and the entry is ≤1,500 words, cleanup.
+  - The cleanup result is applied with `applyEdits`. If it passes the guard, the journal row gets `clean_method='ai'`, `clean_model`, `clean_version=CLEAN_VERSION` and `applied_edits`. **Code never overwrites a journal row whose `clean_method` is `ai` or `owner`** (D4).
+  - Quick rule (D9): ≤25 words and every extracted item is a task gives `journal.quick=1`.
+- **Task 7 (filing):**
+  - Filing comes from chips. `fileCapture(db, id, items, tz, now)` keeps its signature, but `items` never contains `journal`.
+  - Task items carry `hold: boolean` (D15). At most 3 open holds: a 4th "Hold me to this" returns 409 "You're already holding 3 — let one go first".
+  - Nothing auto-files (D8).
+- **Task 8 (records):**
+  - Replace `habitStreak` with `weeksOnTarget(logDates: string[], today: string, targetPerWeek: number): number`. It counts consecutive **completed** weeks before the current one that met the target, plus 1 if the current week has already met it (D13).
+  - The `habitStreak` tests are removed. New tests:
+    - a daily habit (target 7) with 6 of 7 last week gives 0 and never shows a reset day count;
+    - target 3 with 3, 4 and 3 in the last three weeks gives 3.
+  - `toggleHabitLog(db, habitId, date, minimum = false)`.
+  - Add `updateJournalBody(db, id, body)`, which sets `clean_method='owner'`.
+- **Task 9 (client capture):**
+  - The recorder uses `MediaRecorder.start(5000)`. Each chunk is saved to IndexedDB under the recording's `client_id`. It finalises on `visibilitychange`→hidden, and chains into a new segment at 5:00 instead of stopping (D10).
+  - Segments are transcribed one by one and joined with a space.
+  - Test: `recorder keeps chunks when hidden`. Simulate 3 chunks and a hidden event; the store holds 3 chunks and the item is marked finalised.
+  - The `ReviewCard` is replaced by `EntryPage.svelte` (the saved page, an **As said** toggle, a "Tidied" marker that never swaps text mid-read, and faint underlines for changed words) plus `NoticedChips.svelte`. NoticedChips shows at most 3 one-tap chips, a "Hold me to this" toggle on task chips, duplicates unticked, and the clarifying question inline (D4, D8).
+- **Task 10 (Today):** page mode (D12).
+  - `loadToday` returns these fields:
+    - `mode: 'morning'|'day'|'evening'`: `morning` from 04:00 to 11:59; `evening` from 18:00 onwards, until 03:59 the next day; `day` otherwise.
+    - `prompt: string`: from `src/lib/prompts.ts`, a deterministic pick per date.
+    - `intention: Journal|null`, `followUps: Task[]` (at most 1 shown), `noticedCount: number` (chips under 48 h old).
+    - `welcomeBack: boolean`: no capture for ≥3 days, using `settings.last_capture_at`. When true, `tasks` excludes overdue and `atRisk` is empty.
+    - `weekInWords: WeekInWords|null`: Sunday from 18:00 and all of Monday.
+  - No streak numbers, red counts, badges or confetti (R13). "Needs review" is gone.
+  - Add tests:
+    - `welcome back hides overdue`;
+    - `evening mode at 18:00 SGT`;
+    - `week in words only Sunday evening and Monday`;
+    - `followUps only for hold=1 and asked once`.
+- **Task 11 (Habits):**
+  - Each row shows "x of y this week" and "n weeks on target". There is no day-streak number anywhere.
+  - Missed days are hollow, never red.
+  - A "Did the minimum" long-press option appears when `minimum` is set, and shows as a dot.
+- **Task 12 (Journal):**
+  - Entry pages use `EntryPage.svelte` (As said / Tidied, an owner-edit button).
+  - The timeline hides entries with `quick=1`. The Inbox shows them, with an "Add to journal" button.
+  - Mood, if set, is shown as a small, quiet number.
+- **Task 14 (reflection):**
+  - The learnings schema becomes `{ items: { quote: string; source_id: string; question: string }[] }`.
+  - `validateLearnings(v, sources)` keeps an item only if all of these hold:
+    - `quote` is an exact normalised substring of the source's raw or clean text;
+    - `question` is ≤20 words and ends with "?";
+    - no banned phrase appears (`journey`, `it's important`, `remember to`, `embrace`, `self-care`, `you've got this`).
+  - The items are rendered from a template: `On {weekday} you said: "{quote}" [journal:{id}]` followed by the question.
+  - The briefing is built **in code**, not by AI. It lists what's due today and one intention, never slips or overdue items. `atRisk` appears only on Mondays (D16).
+  - A follow-up that has been asked and gets no answer by the next day lapses to `null` silently (D15).
+  - Add tests:
+    - an invented quote is dropped;
+    - a banned phrase is dropped;
+    - the briefing never contains "overdue".
+- **Task 15 (local check):** add two steps.
+  - (a) Run the golden cleanup set against the real model via the dev-only route from Task 5b, and record the result in the README.
+  - (b) **Device test.** On the owner's iPhone home-screen app, close and reopen the app twice, tapping the mic each time. If iOS asks for mic permission again, switch the setting `MIC_AUTOSTART` to `false` (the sheet then opens with a big Speak button) and note it (D11).
+- **NEW Task 17 (below):** rituals and prompts.
+- **NEW Task 18 (Phase 2, after Task 16 deploy):** push reminders.
+
 ## Global Constraints
 
 - Domain: `alfred.trail.gripe`, route `{ "pattern": "alfred.trail.gripe", "custom_domain": true }`. Set `workers_dev: false` and `preview_urls: false`. **No `account_id`** in config.
@@ -590,3 +672,106 @@ Every step creates or changes things on the owner's Cloudflare account. **Ask th
 - [ ] **Step 6: Check it's live.** Run `curl -sI https://alfred.trail.gripe/login`. Expected: 200 or a redirect to `/setup`. Also confirm `https://trail.gripe` still answers 200, unchanged.
 - [ ] **Step 7: Commit the IDs.** Commit `wrangler.jsonc` with the IDs. Message: `Point config at the alfred D1 and KV`.
 - [ ] **Step 8: Hand over to the owner.** They open the site, set up with their code, add a passkey, Add to Home Screen on iPhone, and try voice on the phone and Safari on the Mac.
+
+### Task 5b: Cleanup (mechanical clean, edit guard, golden set)
+
+**Files:**
+- Create: `src/lib/server/clean.ts`, `src/lib/server/wordlist.ts` (an exported `Set<string>` of about 50k lowercase English words, British and American; generated once from a public-domain list, with the source noted in a comment), `src/lib/server/clean.fixtures.ts` (at least 20 golden entries), `src/routes/api/dev/golden/+server.ts` (returns 404 unless `env.DEV_TOOLS === '1'`)
+- Test: `src/lib/server/clean.test.ts`
+
+**Interfaces:**
+- Consumes: `runJson` and `CLEAN_MODEL` (Task 4).
+- Produces:
+  - `CLEAN_VERSION = 1`
+  - `mechanicalClean(raw: string): string`
+  - `titleFrom(raw: string): string` (first 8 words, without a trailing comma)
+  - `type Edit = { from: string; to: string; class: 'spelling'|'grammar'|'filler'|'punctuation'|'repeat'|'capitalisation' }`
+  - `applyEdits(text: string, edits: unknown): { text: string; applied: Edit[]; rejected: { edit: unknown; reason: string }[]; changedRatio: number }`
+  - `passesGuard(raw: string, cleaned: string, applied: Edit[]): boolean` (≤5% of tokens changed, equal negation count)
+  - `cleanWithAi(env, rawOrMechanical: string): Promise<{ ok: true; text: string; applied: Edit[] } | { ok: false; reason: string }>`
+
+- [ ] **Step 1: Write failing tests:**
+  - `mechanicalClean('um so i i went to the gym, you know')` gives `'So I went to the gym.'`
+  - "like" is kept: `mechanicalClean('it was like amazing')` gives `'It was like amazing.'`
+  - `applyEdits` rejects each of the following, and keeps every other valid edit from the same list:
+    - `{from:'quite', to:'quiet', class:'spelling'}` ("quite" is a dictionary word)
+    - `{from:"didn't", to:'did', class:'grammar'}` (negation)
+    - `{from:'3', to:'13'}` (number)
+    - `{from:'she', to:'he'}` (pronoun)
+    - `{from:'Priya', to:'Pria'}` (name)
+    - `{from:'fucking', to:''}` (swear word)
+    - a `from` longer than 4 tokens
+    - a `from` that matches twice
+    - an edit adding the new content word `'happily'`
+  - `{from:'recieve', to:'receive', class:'spelling'}` is applied.
+  - `changedRatio` above 0.05 makes `passesGuard` false.
+  - `edits: 'garbage'` gives no applied edits and does not throw.
+  - Every golden fixture's `expected` text passes `passesGuard` against its raw text. This proves the fixtures fit the rules.
+- [ ] **Step 2: Run the tests.** Run `npx vitest run src/lib/server/clean.test.ts`. Expected: FAIL.
+- [ ] **Step 3: Implement it.** The cleanup prompt says:
+  - "You are a proofreader, not an editor. Return only edits of at most 4 words each."
+  - Allowed: spelling, agreement, fillers, repeats, punctuation, capitalisation.
+  - Forbidden: synonyms, tone changes, merging or splitting sentences, removing slang or swearing, adding words that carry meaning.
+  - "If unsure, return no edit."
+  - It includes 3 examples. One of them returns `edits: []`.
+- [ ] **Step 4: Verify.** Run `npx vitest run`. Expected: PASS.
+- [ ] **Step 5: Add the dev route.** `/api/dev/golden` runs `cleanWithAi` on every fixture and returns, per fixture, `{ id, meaningChanged: boolean, applied, rejected }`. `meaningChanged` is true when any applied edit differs from the fixture's allowed edits. It is used in Task 15.
+- [ ] **Step 6: Commit.** Message: `Add mechanical clean, edit guard and golden cleanup set`.
+
+### Task 17: Rituals, prompts, follow-ups and Week in your words
+
+**Files:**
+- Create: `src/lib/prompts.ts`, `src/lib/server/rituals.ts`, `src/routes/api/rituals/+server.ts`, `src/lib/components/PromptLine.svelte`, `src/lib/components/EveningSheet.svelte`, `src/lib/components/WeekInWords.svelte`, `src/lib/components/WelcomeBack.svelte`
+- Test: `src/lib/server/rituals.test.ts`, `src/lib/prompts.test.ts`
+
+**Interfaces:**
+- Produces:
+  - `MORNING_PROMPTS: string[]`, `EVENING_PROMPTS: string[]` (each at least 30 hand-written, reflective, calm prompts with no therapy jargon; for example "What felt heavy today, and what felt light?" and "Where did you show up for yourself, even a little?")
+  - `promptFor(mode, date): string` (deterministic: a hash of the date picks the prompt)
+  - `saveIntention(db, text, tz, now)`: a journal row of type `intention`, `clean_method='mechanical'`
+  - `answerOneThing(db, date, 'yes'|'partly'|'not_today')`: stored on the intention row's `tags`
+  - `answerFollowUp(db, taskId, 'done'|'still_on'|'let_go')`: `done` also completes the task
+  - `setMood(db, journalId, 1..5)`
+  - `weekInWords(db, today): Promise<WeekInWords>`, where `WeekInWords = { habits: {name; done; target}[]; quotes: {text; journal_id; date}[]; kept: Task[]; letGo: Task[]; question: string }`. Quotes are up to 3 whole sentences, preferring types `win` and `struggle`, then the longest; there are no AI calls.
+  - `startFresh(db, today)`: clears `due_date` on overdue, unfinished tasks and returns their ids for Undo
+- [ ] **Step 1: Write failing tests:**
+  - `promptFor('evening','2026-11-30')` is stable across calls and is a member of `EVENING_PROMPTS`.
+  - `weekInWords` quotes are exact sentences from the entries.
+  - `startFresh` then Undo restores the due dates.
+  - `answerFollowUp('let_go')` leaves the task open and not done, and clears `hold`.
+  - `setMood(…, 7)` throws.
+- [ ] **Step 2: Run the tests.** Expected: FAIL.
+- [ ] **Step 3: Implement it.**
+  - `PromptLine` sits above the mic on Today.
+  - `EveningSheet` shows the optional one-thing question (only if an intention exists), the prompt, the mic, an optional "one good thing" line and an optional 1–5 mood tap. Everything can be skipped, and the sheet never repeats a skipped prompt.
+  - "Not today" shows only "Tomorrow's a fresh page."
+- [ ] **Step 4: Verify.** Run `npx vitest run`, then `npm run check`. Expected: PASS.
+- [ ] **Step 5: Commit.** Message: `Add rituals, prompt library, follow-ups and Week in your words`.
+
+### Task 18 (Phase 2): Evening reminder by Web Push
+
+Start only after Task 16 is live and the owner has used Phase 1. **Ask the owner before starting.**
+
+**Files:**
+- Create: `migrations/0002_push.sql` (`push_subs(id, endpoint UNIQUE, p256dh, auth, created_at)`, plus these `settings` columns: `push_time TEXT`, `push_last_sent_date TEXT`, `push_ignored INTEGER DEFAULT 0`), `src/lib/server/push.ts`, `src/routes/api/push/+server.ts` (subscribe, unsubscribe, GET message), a `push` and `notificationclick` handler in `src/service-worker.ts`
+- Modify: the `wrangler.jsonc` cron becomes `"*/15 * * * *"`; `runHourly` is renamed `runScheduled` and gates its 03:00 jobs on `minute < 15`; Settings gets a "Remind me in the evening" toggle and a quarter-hour time picker (the permission request happens on that tap; 03:00 to 03:59 is not allowed)
+- Test: `src/lib/server/push.test.ts`
+
+**Interfaces:**
+- Produces:
+  - `vapidJwt(privateJwk: JsonWebKey, audience: string, subject: string, nowS: number): Promise<string>` (ES256 via WebCrypto `sign`)
+  - `sendPayloadless(sub, jwt, publicKey): Promise<number>` (`TTL: 3600`, empty body)
+  - `dueForReminder(settings, today, localHHMM, hasEntryToday): boolean`
+  - Secrets: `VAPID_PRIVATE_JWK`, `VAPID_PUBLIC_KEY`
+- Rules (D21):
+  - At most 1 a day.
+  - Skipped if today already has an entry.
+  - `push_ignored` goes up by 1 when the previous reminder's day ended with no app open (tracked by `settings.last_capture_at` and a `last_open_at` column added in 0002). At 3, reminders stop and Settings shows "Reminders paused — turn back on?".
+  - Sends never happen in the 03:00 run.
+- [ ] **Step 1: Write failing tests:**
+  - `dueForReminder` is true at the chosen quarter-hour, false if already sent today, false if there is an entry today, and false when `push_ignored >= 3`.
+  - `vapidJwt` verifies with the matching public key, and its `exp` is at most 24 h.
+- [ ] **Step 2: Run the tests.** Expected: FAIL.
+- [ ] **Step 3: Implement it.** The notification text comes from `GET /api/push` (the evening prompt line). Tapping the notification opens `/?sheet=evening`, which does **not** start recording.
+- [ ] **Step 4: Verify.** Run `npx vitest run`. Then, on the owner's iPhone home-screen app, turn on the reminder for the next quarter-hour and confirm one notification arrives and opens the evening sheet.
+- [ ] **Step 5: Commit.** Message: `Add opt-in evening reminder via payload-less Web Push`.
