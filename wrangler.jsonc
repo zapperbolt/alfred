@@ -12,9 +12,9 @@
 	"workers_dev": false,
 	"preview_urls": false,
 	"d1_databases": [
-		{ "binding": "DB", "database_name": "alfred", "database_id": "REPLACE_AT_DEPLOY", "migrations_dir": "migrations" }
+		{ "binding": "DB", "database_name": "alfred", "database_id": "de48b79d-74ba-4910-b95a-52372ad6a0e1", "migrations_dir": "migrations" }
 	],
-	"kv_namespaces": [{ "binding": "KV", "id": "REPLACE_AT_DEPLOY" }],
+	"kv_namespaces": [{ "binding": "KV", "id": "550f941cadd344e4b26c3b04425a7884" }],
 	"ai": { "binding": "AI" },
 	// Every hour: the 03:00 (owner's timezone) reflection, the Sunday backup,
 	// and resuming captures that waited for the AI allowance.
