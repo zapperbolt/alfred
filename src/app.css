@@ -64,6 +64,51 @@ h2 {
 	white-space: pre-wrap;
 }
 
+.card {
+	background: var(--color-card);
+	border: 1px solid var(--color-line);
+	border-radius: 1.25rem;
+}
+.field {
+	display: block;
+	width: 100%;
+	margin-top: 0.375rem;
+	padding: 0.625rem 0.875rem;
+	border-radius: 0.875rem;
+	border: 1px solid var(--color-line);
+	background: var(--color-page);
+	color: var(--color-ink);
+	font-size: 1rem;
+}
+.field:focus {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+.btn,
+.btn-ghost {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	padding: 0.625rem 1.125rem;
+	border-radius: 999px;
+	font-weight: 600;
+	font-size: 0.9375rem;
+	transition: opacity 0.15s;
+}
+.btn {
+	background: var(--color-ink);
+	color: var(--color-page);
+}
+.btn-ghost {
+	background: var(--color-well);
+	color: var(--color-ink);
+}
+.btn:disabled,
+.btn-ghost:disabled {
+	opacity: 0.5;
+}
+
 button,
 [role='button'],
 a,
