@@ -57,6 +57,12 @@ npm run check
 
 `DEV_TOOLS=1` in `.dev.vars` enables `/api/dev/golden`. That route runs the golden cleanup set ([`src/lib/server/clean.fixtures.ts`](src/lib/server/clean.fixtures.ts)) against the real cleanup model, which is the launch check for AI tidying.
 
+**Golden run, 2026-11-30, Gemma 4 26B: pass.**
+- 22 entries; 21 answered and 1 timed out, keeping the code-only tidy.
+- **Zero changes in meaning.**
+- Every expected fix was made: didnt → didn't, definately → definitely, "she know" → "she knows", "a hour" → "an hour", and so on.
+- The guard rejected the two traps: "loose" → "lose" (already a real word) and "Their" → "There" (changes a pronoun).
+
 ## Deploy (first time)
 
 Each step creates something on your Cloudflare account.

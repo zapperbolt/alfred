@@ -49,6 +49,21 @@ describe('runJson', () => {
 		expect(await runJson(ai, kv, 'm', 's', 'u', {}, coerce, { now: NOW })).toEqual({ ok: false, reason: 'quota' });
 		expect(await aiState(kv, NOW)).toBe('out');
 	});
+	it('a call that never answers times out as an error instead of hanging', async () => {
+		const hang: AiRunner = { run: () => new Promise(() => {}) };
+		expect(await runJson(hang, testKv(), 'm', 's', 'u', {}, coerce, { now: NOW, timeoutMs: 20 })).toEqual({ ok: false, reason: 'error' });
+		expect(await runText(hang, testKv(), 'm', 's', 'u', { now: NOW, timeoutMs: 20 })).toEqual({ ok: false, reason: 'error' });
+	});
+	it('reads the chat-completions shape newer models return, including a ```json fence', async () => {
+		const out = { choices: [{ message: { content: '```json\n{"a":4}\n```' } }], usage: { prompt_tokens: 50, completion_tokens: 135, neurons: 4.1 } };
+		expect(await runJson(fakeAi(out), testKv(), 'm', 's', 'u', {}, coerce, { now: NOW })).toEqual({ ok: true, value: { a: 4 } });
+		expect(await runText(fakeAi({ choices: [{ message: { content: ' hi ' } }] }), testKv(), 'm', 's', 'u', { now: NOW })).toEqual({ ok: true, text: 'hi' });
+	});
+	it('uses the neurons a model reports when it reports them', async () => {
+		const kv = testKv();
+		await runJson(fakeAi({ choices: [{ message: { content: '{"a":1}' } }], usage: { prompt_tokens: 1_000_000, completion_tokens: 0, neurons: 4.5 } }), kv, 'm', 's', 'u', {}, coerce, { now: NOW });
+		expect(await usageToday(kv, NOW)).toBeCloseTo(4.5, 1);
+	});
 	it('records usage from reported tokens', async () => {
 		const kv = testKv();
 		await runJson(fakeAi({ response: '{"a":1}', usage: { prompt_tokens: 1_000_000, completion_tokens: 0 } }), kv, '@cf/meta/llama-3.3-70b-instruct-fp8-fast', 's', 'u', {}, coerce, { now: NOW });

@@ -140,5 +140,9 @@ describe('parsePerWeek', () => {
 		expect(parsePerWeek('twice a week')).toBe(2);
 		expect(parsePerWeek(null)).toBe(7);
 		expect(parsePerWeek('12 times a week')).toBe(7);
+		expect(parsePerWeek('three times a week')).toBe(3);
+		expect(parsePerWeek('like three times a week')).toBe(3);
+		expect(parsePerWeek('five days a week')).toBe(5);
+		expect(parsePerWeek('4 days per week')).toBe(4);
 	});
 });

@@ -304,7 +304,7 @@ export async function cleanWithAi(
 	const safe = text.replace(/<<<ENTRY|ENTRY>>>/g, (m) => m.replace(/[<>]/g, ''));
 	const r = await runJson(env.AI, env.KV, CLEAN_MODEL, CLEAN_PROMPT, `<<<ENTRY\n${safe}\nENTRY>>>`, EDITS_SCHEMA, (v) =>
 		v && typeof v === 'object' && Array.isArray((v as { edits?: unknown }).edits) ? (v as { edits: unknown[] }).edits : null,
-		{ now, use: 'clean', retry: false, maxTokens: 600 }
+		{ now, use: 'clean', retry: false, maxTokens: 1500 }
 	);
 	if (!r.ok) return { ok: false, reason: r.reason };
 	const applied = applyEdits(text, r.value);

@@ -20,7 +20,10 @@ export function parsePerWeek(freq: string | null): number {
 	if (/daily|every ?day|each day/.test(f)) return 7;
 	if (/weekday/.test(f)) return 5;
 	if (/twice/.test(f)) return 2;
-	const n = f.match(/(\d+)\s*(x|times?)/);
+	const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
+	const w = f.match(/\b(one|two|three|four|five|six|seven)\s*(x|times?|days?)\b/);
+	if (w) return WORDS[w[1]];
+	const n = f.match(/(\d+)\s*(x|times?|days?)/);
 	if (n) return Math.min(7, Math.max(1, Number(n[1])));
 	if (/once|weekly|a week|per week/.test(f)) return 1;
 	return 7;

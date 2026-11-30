@@ -10,8 +10,8 @@ export interface AiRunner {
 // Neurons per million tokens, from the Workers AI pricing page (checked 2026-11-30).
 export const CHAT_MODELS = [
 	{ id: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', label: 'Llama 3.3 70B (best)', inPerM: 26_668, outPerM: 204_805 },
-	{ id: '@cf/google/gemma-4-26b-a4b-it', label: 'Gemma 4 26B (lighter)', inPerM: 9_091, outPerM: 27_273 },
-	{ id: '@cf/qwen/qwen3-30b-a3b-fp8', label: 'Qwen3 30B (lighter)', inPerM: 4_625, outPerM: 30_475 }
+	{ id: '@cf/google/gemma-4-26b-a4b-it', label: 'Gemma 4 26B (lighter)', inPerM: 9_091, outPerM: 27_273 }
+	// Qwen3 30B was retired on 2026-11-20 (Workers AI error 5028), so it is not offered.
 ] as const;
 
 /** Sorting, learnings and Ask. At ~2,000 tokens in and 600 out a capture costs ~176 neurons: ~28 a day in Alfred's share. */
@@ -32,10 +32,22 @@ function isQuotaError(e: unknown): boolean {
 	return /daily free allocation|neurons|quota|\b4006\b|\b429\b/i.test(msg);
 }
 
+/**
+ * What the model said. Older Workers AI models return { response }, newer ones the
+ * chat-completions shape { choices: [{ message: { content } }] }.
+ */
+function modelOutput(out: unknown): unknown {
+	if (!out || typeof out !== 'object') return out;
+	if ('response' in out) return (out as { response: unknown }).response;
+	const content = (out as { choices?: { message?: { content?: unknown } }[] }).choices?.[0]?.message?.content;
+	return content ?? null;
+}
+
 async function spend(kv: KVNamespace, model: string, out: unknown, promptChars: number, now: Date) {
-	const usage = (out as { usage?: { prompt_tokens?: number; completion_tokens?: number } } | null)?.usage;
-	const response = (out as { response?: unknown } | null)?.response;
-	const outChars = typeof response === 'string' ? response.length : JSON.stringify(response ?? '').length;
+	const usage = (out as { usage?: { prompt_tokens?: number; completion_tokens?: number; neurons?: number } } | null)?.usage;
+	if (typeof usage?.neurons === 'number') return recordUsage(kv, usage.neurons, now);
+	const said = modelOutput(out);
+	const outChars = typeof said === 'string' ? said.length : JSON.stringify(said ?? '').length;
 	const inTok = usage?.prompt_tokens ?? promptChars / 4;
 	const outTok = usage?.completion_tokens ?? outChars / 4;
 	const p = price(model);
@@ -44,8 +56,7 @@ async function spend(kv: KVNamespace, model: string, out: unknown, promptChars: 
 
 /** Pulls a JSON object out of what the model returned (object, or text around one). */
 export function parseModelJson(out: unknown): unknown {
-	let v: unknown = out;
-	if (v && typeof v === 'object' && 'response' in v) v = (v as { response: unknown }).response;
+	const v = modelOutput(out);
 	if (typeof v !== 'string') return v;
 	const match = v.match(/\{[\s\S]*\}/);
 	if (!match) return null;
@@ -56,7 +67,18 @@ export function parseModelJson(out: unknown): unknown {
 	}
 }
 
-type Opts = { now?: Date; use?: AiUse; maxTokens?: number; retry?: boolean };
+type Opts = { now?: Date; use?: AiUse; maxTokens?: number; retry?: boolean; timeoutMs?: number };
+
+/** Background work has ~30 s on Workers, so no single AI call may wait longer than this. */
+export const AI_TIMEOUT_MS = 20_000;
+
+class AiTimeout extends Error {}
+
+/** Runs a model, giving up after `ms` so a hung call can never block a capture. */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+	let timer: ReturnType<typeof setTimeout>;
+	return Promise.race([p, new Promise<T>((_, reject) => (timer = setTimeout(() => reject(new AiTimeout('timeout')), ms)))]).finally(() => clearTimeout(timer));
+}
 
 export async function runJson<T>(
 	ai: AiRunner,
@@ -74,7 +96,7 @@ export async function runJson<T>(
 		if (!allowed(await aiState(kv, now), opts.use ?? 'sort')) return { ok: false, reason: 'paused' };
 		let out: unknown;
 		try {
-			out = await ai.run(model, {
+			out = await withTimeout(ai.run(model, {
 				messages: [
 					{ role: 'system', content: system },
 					{ role: 'user', content: user }
@@ -82,7 +104,7 @@ export async function runJson<T>(
 				response_format: { type: 'json_schema', json_schema: schema },
 				max_tokens: opts.maxTokens ?? 1500,
 				temperature: 0
-			});
+			}), opts.timeoutMs ?? AI_TIMEOUT_MS);
 		} catch (e) {
 			if (isQuotaError(e)) {
 				await markQuotaHit(kv, now);
@@ -108,16 +130,16 @@ export async function runText(
 	const now = opts.now ?? new Date();
 	if (!allowed(await aiState(kv, now), opts.use ?? 'extra')) return { ok: false, reason: 'paused' };
 	try {
-		const out = await ai.run(model, {
+		const out = await withTimeout(ai.run(model, {
 			messages: [
 				{ role: 'system', content: system },
 				{ role: 'user', content: user }
 			],
 			max_tokens: opts.maxTokens ?? 800,
 			temperature: 0.2
-		});
+		}), opts.timeoutMs ?? AI_TIMEOUT_MS);
 		await spend(kv, model, out, system.length + user.length, now);
-		const text = (out as { response?: unknown } | null)?.response;
+		const text = modelOutput(out);
 		return typeof text === 'string' ? { ok: true, text: text.trim() } : { ok: false, reason: 'error' };
 	} catch (e) {
 		if (isQuotaError(e)) {
@@ -139,7 +161,7 @@ function toBase64(buf: ArrayBuffer): string {
 export async function transcribe(ai: AiRunner, kv: KVNamespace, audio: ArrayBuffer, now: Date = new Date()): Promise<{ ok: true; text: string } | Fail<'paused' | 'error' | 'quota'>> {
 	if (!allowed(await aiState(kv, now), 'transcribe')) return { ok: false, reason: 'paused' };
 	try {
-		const out = (await ai.run(WHISPER_MODEL, { audio: toBase64(audio) })) as { text?: unknown } | null;
+		const out = (await withTimeout(ai.run(WHISPER_MODEL, { audio: toBase64(audio) }), 60_000)) as { text?: unknown } | null;
 		await recordUsage(kv, (audio.byteLength / 16_000 / 60) * WHISPER_NEURONS_PER_MIN, now);
 		return typeof out?.text === 'string' ? { ok: true, text: out.text.trim() } : { ok: false, reason: 'error' };
 	} catch (e) {
