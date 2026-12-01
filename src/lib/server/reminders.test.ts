@@ -25,6 +25,8 @@ describe('reminders', () => {
 		expect(m.title).toBe('Good morning');
 		expect(m.body).toContain('Dentist 09:30');
 		expect(m.body).toContain('1 task');
+		// Opens the morning overview, not Today.
+		expect(m.url).toBe('/morning');
 		expect(await run(db, at('2026-11-30T07:20'))).toEqual([]);
 	});
 	it('sends the evening check-in unless it is already done, with tomorrow', async () => {

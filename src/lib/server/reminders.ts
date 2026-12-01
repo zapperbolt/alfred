@@ -37,7 +37,7 @@ export async function runReminders(db: D1Database, now: Date, send: (m: PushMess
 			const tasks = (await db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE status != 'done' AND due_date <= ?").bind(today).first<{ n: number }>())?.n ?? 0;
 			const habits = (await listHabits(db, today)).filter((h) => h.dueToday).length;
 			const parts = [todays.join(', '), tasks ? plural(tasks, 'task') : '', habits ? plural(habits, 'habit') : ''].filter(Boolean);
-			await send({ title: 'Good morning', body: `${parts.length ? `Today: ${parts.join(' · ')}. ` : ''}What are your three for today?`, url: '/?morning=1', tag: 'morning' });
+			await send({ title: 'Good morning', body: `${parts.length ? `Today: ${parts.join(' · ')}. ` : ''}What are your three for today?`, url: '/morning', tag: 'morning' });
 		});
 
 	if (hour === s.evening_hour)

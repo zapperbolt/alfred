@@ -204,6 +204,12 @@
 				{:else if data.mode === 'evening' && data.checkin !== 'done'}
 					<button type="button" class="btn w-full" onclick={openCheckin}><Icon name="moon" size={18} />Check in</button>
 				{/if}
+				{#if data.mode === 'morning'}
+					<a href="/morning" class="-mt-1 flex items-center justify-between gap-3 text-sm">
+						<span>See your morning: the whole day on one page</span>
+						<Icon name="right" size={16} class="shrink-0 text-faint" />
+					</a>
+				{/if}
 
 				{#if plan.now || plan.next}
 					<a href="/calendar?day={data.today}" class="flex flex-col gap-1.5 rounded-xl bg-well/70 px-3 py-2.5">
