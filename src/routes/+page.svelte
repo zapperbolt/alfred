@@ -134,11 +134,14 @@
 	</ul>
 {/snippet}
 
-<main class="page">
+<main class="page wide">
 	<header class="flex flex-col gap-1">
 		<p class="eyebrow">{data.greeting}</p>
 		<h1>{longDate}</h1>
 	</header>
+
+	<div class="dash">
+	<div>
 
 	<section class="card flex flex-col gap-4" aria-label="Today at a glance">
 		<div class="flex items-center gap-4">
@@ -249,45 +252,6 @@
 		</Section>
 	{/if}
 
-	{#if data.nudges.length}
-		<section class="flex flex-col gap-2" aria-label="Alfred is keeping an eye on">
-			{#each data.nudges as n (n.key)}
-				<a href={n.href} class="card flex items-start gap-3 px-4 py-3">
-					<span class="mt-[0.4375rem] h-2 w-2 shrink-0 rounded-full bg-accent"></span>
-					<span class="min-w-0 flex-1 text-[0.9375rem] leading-snug">{n.text}</span>
-					<Icon name="right" size={18} class="mt-px shrink-0 text-faint" />
-				</a>
-			{/each}
-		</section>
-	{/if}
-
-	{#each data.followUps as t (t.id)}
-		<Section card>
-			<p class="text-sm text-muted">You asked to be held to this</p>
-			<p class="serif -mt-1 text-xl leading-snug break-words">“{t.title}”</p>
-			<div class="grid grid-cols-3 gap-2">
-				<button type="button" class="btn-ghost px-2" disabled={busy[t.id]} onclick={() => followUp(t.id, 'done')}>Done</button>
-				<button type="button" class="btn-ghost px-2" disabled={busy[t.id]} onclick={() => followUp(t.id, 'still_on')}>Still on</button>
-				<button type="button" class="btn-ghost px-2" disabled={busy[t.id]} onclick={() => followUp(t.id, 'let_go')}>Let go</button>
-			</div>
-		</Section>
-	{/each}
-
-	{#if data.weekInWords}<WeekInWords week={data.weekInWords} />{/if}
-
-	{#if data.noticedCount}
-		<a href="/inbox?waiting=1" class="card flex items-center justify-between gap-4 py-4">
-			<span>Alfred noticed {data.noticedCount} {data.noticedCount === 1 ? 'thing' : 'things'}</span>
-			<Icon name="right" class="shrink-0 text-faint" />
-		</a>
-	{/if}
-	{#if data.review}
-		<a href="/reviews" class="card flex items-center justify-between gap-4 py-4">
-			<span>{reviewLabel}</span>
-			<Icon name="right" class="shrink-0 text-faint" />
-		</a>
-	{/if}
-
 	{#if data.eventsToday.length}
 		<Section title="On today">{@render events(data.eventsToday, false)}</Section>
 	{/if}
@@ -339,6 +303,47 @@
 		</Section>
 	{/if}
 
+	</div>
+	<div>
+	{#if data.nudges.length}
+		<section class="flex flex-col gap-2" aria-label="Alfred is keeping an eye on">
+			{#each data.nudges as n (n.key)}
+				<a href={n.href} class="card flex items-start gap-3 px-4 py-3">
+					<span class="mt-[0.4375rem] h-2 w-2 shrink-0 rounded-full bg-accent"></span>
+					<span class="min-w-0 flex-1 text-[0.9375rem] leading-snug">{n.text}</span>
+					<Icon name="right" size={18} class="mt-px shrink-0 text-faint" />
+				</a>
+			{/each}
+		</section>
+	{/if}
+
+	{#each data.followUps as t (t.id)}
+		<Section card>
+			<p class="text-sm text-muted">You asked to be held to this</p>
+			<p class="serif -mt-1 text-xl leading-snug break-words">“{t.title}”</p>
+			<div class="grid grid-cols-3 gap-2">
+				<button type="button" class="btn-ghost px-2" disabled={busy[t.id]} onclick={() => followUp(t.id, 'done')}>Done</button>
+				<button type="button" class="btn-ghost px-2" disabled={busy[t.id]} onclick={() => followUp(t.id, 'still_on')}>Still on</button>
+				<button type="button" class="btn-ghost px-2" disabled={busy[t.id]} onclick={() => followUp(t.id, 'let_go')}>Let go</button>
+			</div>
+		</Section>
+	{/each}
+
+	{#if data.weekInWords}<WeekInWords week={data.weekInWords} />{/if}
+
+	{#if data.noticedCount}
+		<a href="/inbox?waiting=1" class="card flex items-center justify-between gap-4 py-4">
+			<span>Alfred noticed {data.noticedCount} {data.noticedCount === 1 ? 'thing' : 'things'}</span>
+			<Icon name="right" class="shrink-0 text-faint" />
+		</a>
+	{/if}
+	{#if data.review}
+		<a href="/reviews" class="card flex items-center justify-between gap-4 py-4">
+			<span>{reviewLabel}</span>
+			<Icon name="right" class="shrink-0 text-faint" />
+		</a>
+	{/if}
+
 	{#if data.comingUp.length}
 		<Section title="Coming up">{@render events(data.comingUp, true)}</Section>
 	{/if}
@@ -372,6 +377,8 @@
 			</a>
 		{/each}
 	{/each}
+	</div>
+	</div>
 </main>
 
 {#if oops}

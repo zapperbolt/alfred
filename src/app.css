@@ -1,4 +1,4 @@
-@import 'tailwindcss';
+@import "tailwindcss";
 /* Tests and server code hold strings like "[task:t1]" that are not classes. */
 @source not "./**/*.test.ts";
 @source not "./lib/server";
@@ -7,33 +7,35 @@
 /* Alfred is a quiet page, not a dashboard: warm paper, ink, one candle-like accent.
    Spacing follows a 4px scale; every section, list and control shares one style. */
 @theme {
-	--color-page: #f6f3ee;
-	--color-card: #fffdf9;
-	--color-line: #e8e2d8;
-	--color-ink: #1f1c18;
-	--color-muted: #7a7268;
-	--color-faint: #b9b1a6;
-	--color-well: #efe9df;
-	--color-accent: #a8692f;
-	--color-accent-soft: #f3e6d6;
-	/* One radius for every panel (cards, wells, empty states): rounded-card. */
-	--radius-card: 1.25rem;
-	--font-sans: 'Instrument Sans Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-	--font-display: 'Fraunces Variable', Georgia, serif;
+  --color-page: #f6f3ee;
+  --color-card: #fffdf9;
+  --color-line: #e8e2d8;
+  --color-ink: #1f1c18;
+  --color-muted: #7a7268;
+  --color-faint: #b9b1a6;
+  --color-well: #efe9df;
+  --color-accent: #a8692f;
+  --color-accent-soft: #f3e6d6;
+  /* One radius for every panel (cards, wells, empty states): rounded-card. */
+  --radius-card: 1.25rem;
+  --font-sans:
+    "Instrument Sans Variable", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, sans-serif;
+  --font-display: "Fraunces Variable", Georgia, serif;
 }
 
 @media (prefers-color-scheme: dark) {
-	:root {
-		--color-page: #141311;
-		--color-card: #1c1a17;
-		--color-line: #2e2a25;
-		--color-ink: #ece6dc;
-		--color-muted: #9d958a;
-		--color-faint: #5f584f;
-		--color-well: #25221e;
-		--color-accent: #d89b5f;
-		--color-accent-soft: #34281c;
-	}
+  :root {
+    --color-page: #141311;
+    --color-card: #1c1a17;
+    --color-line: #2e2a25;
+    --color-ink: #ece6dc;
+    --color-muted: #9d958a;
+    --color-faint: #5f584f;
+    --color-well: #25221e;
+    --color-accent: #d89b5f;
+    --color-accent-soft: #34281c;
+  }
 }
 
 /* Element styles live in the base layer and shared classes in the components layer,
@@ -41,290 +43,326 @@
    text-[1.75rem] on an h1) wins, as the markup intends. Unlayered CSS would beat
    every Tailwind utility and silently ignore those overrides. */
 @layer base {
-html,
-body {
-	background: var(--color-page);
-	color: var(--color-ink);
-	font-family: var(--font-sans);
-	-webkit-font-smoothing: antialiased;
-	-webkit-tap-highlight-color: transparent;
-	font-size: 16px;
-}
+  html,
+  body {
+    background: var(--color-page);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    font-size: 16px;
+  }
 
-/* ── type ─────────────────────────────────────────────────────────────── */
-h1,
-h2 {
-	font-family: var(--font-display);
-	font-variation-settings: 'SOFT' 60;
-}
-h1 {
-	font-size: 2rem;
-	line-height: 1.15;
-	font-weight: 600;
-	letter-spacing: -0.02em;
-}
-h2 {
-	font-size: 1.125rem;
-	line-height: 1.3;
-	font-weight: 600;
-	letter-spacing: -0.01em;
-}
-:focus-visible {
-	outline: 2px solid var(--color-accent);
-	outline-offset: 2px;
-}
+  /* ── type ─────────────────────────────────────────────────────────────── */
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    font-variation-settings: "SOFT" 60;
+  }
+  h1 {
+    font-size: 2rem;
+    line-height: 1.15;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  h2 {
+    font-size: 1.125rem;
+    line-height: 1.3;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 }
 
 @layer components {
-.serif {
-	font-family: var(--font-display);
-	font-variation-settings: 'SOFT' 60;
-}
-.eyebrow {
-	font-size: 0.75rem;
-	line-height: 1rem;
-	font-weight: 600;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
-	color: var(--color-muted);
-}
-/* The written page: the owner's words, generously set. */
-.prose-page {
-	font-family: var(--font-display);
-	font-size: 1.1875rem;
-	line-height: 1.65;
-	font-variation-settings:
-		'opsz' 20,
-		'SOFT' 80;
-	white-space: pre-wrap;
-}
+  .serif {
+    font-family: var(--font-display);
+    font-variation-settings: "SOFT" 60;
+  }
+  .eyebrow {
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  /* The written page: the owner's words, generously set. */
+  .prose-page {
+    font-family: var(--font-display);
+    font-size: 1.1875rem;
+    line-height: 1.65;
+    font-variation-settings:
+      "opsz" 20,
+      "SOFT" 80;
+    white-space: pre-wrap;
+  }
 
-/* ── layout ───────────────────────────────────────────────────────────── */
-/* Every page: one column, even gutters, and room for the mic button at the bottom. */
-.page {
-	margin-inline: auto;
-	max-width: 36rem;
-	/* Bottom: the tab bar (3.5rem) plus the floating mic (to 8.75rem) plus breathing room. */
-	padding: max(1.5rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) calc(9.5rem + env(safe-area-inset-bottom))
-		max(1.25rem, env(safe-area-inset-left));
-	display: flex;
-	flex-direction: column;
-	gap: 2rem;
-}
-@media (min-width: 768px) {
-	.page {
-		padding-bottom: 8rem;
-		padding-top: 3rem;
-	}
-}
-.card {
-	background: var(--color-card);
-	border: 1px solid var(--color-line);
-	border-radius: var(--radius-card);
-	padding: 1.25rem;
-}
-/* A list of rows with hairlines between them, edge to edge inside its section. */
-.rows > * + * {
-	border-top: 1px solid var(--color-line);
-}
-.row {
-	display: flex;
-	align-items: center;
-	gap: 0.75rem;
-	min-height: 3.25rem;
-	padding-block: 0.5rem;
-}
-.no-scrollbar {
-	scrollbar-width: none;
-}
-.no-scrollbar::-webkit-scrollbar {
-	display: none;
-}
+  /* ── layout ───────────────────────────────────────────────────────────── */
+  /* Every page: one column, even gutters, and room for the mic button at the bottom. */
+  .page {
+    margin-inline: auto;
+    max-width: 36rem;
+    /* Bottom: the tab bar (3.5rem) plus the floating mic (to 8.75rem) plus breathing room. */
+    padding: max(1.5rem, env(safe-area-inset-top))
+      max(1.25rem, env(safe-area-inset-right))
+      calc(9.5rem + env(safe-area-inset-bottom))
+      max(1.25rem, env(safe-area-inset-left));
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+  }
+  @media (min-width: 768px) {
+    .page {
+      padding-bottom: 8rem;
+      padding-top: 3rem;
+    }
+  }
+  /* Desktop: use the screen. Reading pages get a comfortable measure; dashboards
+   (.wide) spread into two columns with .dash. */
+  @media (min-width: 1024px) {
+    .page {
+      max-width: 48rem;
+      padding-inline: 3rem;
+    }
+    .page.wide {
+      max-width: 80rem;
+    }
+  }
+  .dash {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+  }
+  .dash > * {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+    min-width: 0;
+  }
+  @media (min-width: 1024px) {
+    .dash {
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+      gap: 3rem;
+      align-items: start;
+    }
+  }
+  .card {
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-card);
+    padding: 1.25rem;
+  }
+  /* A list of rows with hairlines between them, edge to edge inside its section. */
+  .rows > * + * {
+    border-top: 1px solid var(--color-line);
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 3.25rem;
+    padding-block: 0.5rem;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
 
-/* ── controls ─────────────────────────────────────────────────────────── */
-.field {
-	display: block;
-	width: 100%;
-	height: 3rem;
-	padding: 0 1rem;
-	border-radius: 0.875rem;
-	border: 1px solid var(--color-line);
-	background: var(--color-card);
-	color: var(--color-ink);
-	font-size: 1rem;
-}
-textarea.field {
-	height: auto;
-	min-height: 7rem;
-	padding: 0.875rem 1rem;
-	line-height: 1.55;
-	resize: vertical;
-}
-select.field {
-	appearance: none;
-	background-image: linear-gradient(45deg, transparent 50%, var(--color-muted) 50%), linear-gradient(135deg, var(--color-muted) 50%, transparent 50%);
-	background-position:
-		calc(100% - 1.25rem) 50%,
-		calc(100% - 0.875rem) 50%;
-	background-size: 0.375rem 0.375rem;
-	background-repeat: no-repeat;
-	padding-right: 2.5rem;
-}
-/* iOS centres date and time values and sizes the box to its own content: keep them like every other field. */
-input[type='date'].field,
-input[type='time'].field {
-	min-height: 3rem;
-	line-height: 3rem;
-	-webkit-appearance: none;
-	appearance: none;
-}
-input[type='date'].field::-webkit-date-and-time-value,
-input[type='time'].field::-webkit-date-and-time-value {
-	text-align: left;
-	margin: 0;
-}
-.field:focus,
-.field:focus-visible {
-	outline: 2px solid var(--color-accent);
-	outline-offset: 1px;
-}
-.label {
-	display: block;
-	margin-bottom: 0.375rem;
-	font-size: 0.875rem;
-	font-weight: 500;
-	color: var(--color-muted);
-}
+  /* ── controls ─────────────────────────────────────────────────────────── */
+  .field {
+    display: block;
+    width: 100%;
+    height: 3rem;
+    padding: 0 1rem;
+    border-radius: 0.875rem;
+    border: 1px solid var(--color-line);
+    background: var(--color-card);
+    color: var(--color-ink);
+    font-size: 1rem;
+  }
+  textarea.field {
+    height: auto;
+    min-height: 7rem;
+    padding: 0.875rem 1rem;
+    line-height: 1.55;
+    resize: vertical;
+  }
+  select.field {
+    appearance: none;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--color-muted) 50%),
+      linear-gradient(135deg, var(--color-muted) 50%, transparent 50%);
+    background-position:
+      calc(100% - 1.25rem) 50%,
+      calc(100% - 0.875rem) 50%;
+    background-size: 0.375rem 0.375rem;
+    background-repeat: no-repeat;
+    padding-right: 2.5rem;
+  }
+  /* iOS centres date and time values and sizes the box to its own content: keep them like every other field. */
+  input[type="date"].field,
+  input[type="time"].field {
+    min-height: 3rem;
+    line-height: 3rem;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  input[type="date"].field::-webkit-date-and-time-value,
+  input[type="time"].field::-webkit-date-and-time-value {
+    text-align: left;
+    margin: 0;
+  }
+  .field:focus,
+  .field:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+  .label {
+    display: block;
+    margin-bottom: 0.375rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--color-muted);
+  }
 
-.btn,
-.btn-ghost {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: 0.5rem;
-	height: 3rem;
-	padding: 0 1.25rem;
-	border-radius: 999px;
-	font-weight: 600;
-	font-size: 0.9375rem;
-	white-space: nowrap;
-	transition:
-		opacity 0.15s,
-		transform 0.1s;
-}
-.btn:active,
-.btn-ghost:active {
-	transform: scale(0.98);
-}
-.btn {
-	background: var(--color-ink);
-	color: var(--color-page);
-}
-.btn-ghost {
-	background: var(--color-well);
-	color: var(--color-ink);
-}
-.btn:disabled,
-.btn-ghost:disabled {
-	opacity: 0.45;
-}
-/* A quiet text action with a full-size tap area. */
-.btn-text {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.25rem;
-	min-height: 2.75rem;
-	padding-inline: 0.25rem;
-	font-size: 0.875rem;
-	font-weight: 500;
-	color: var(--color-muted);
-}
-.btn-text:hover {
-	color: var(--color-ink);
-}
-.btn-text.accent {
-	color: var(--color-accent);
-}
+  .btn,
+  .btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    height: 3rem;
+    padding: 0 1.25rem;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 0.9375rem;
+    white-space: nowrap;
+    transition:
+      opacity 0.15s,
+      transform 0.1s;
+  }
+  .btn:active,
+  .btn-ghost:active {
+    transform: scale(0.98);
+  }
+  .btn {
+    background: var(--color-ink);
+    color: var(--color-page);
+  }
+  .btn-ghost {
+    background: var(--color-well);
+    color: var(--color-ink);
+  }
+  .btn:disabled,
+  .btn-ghost:disabled {
+    opacity: 0.45;
+  }
+  /* A quiet text action with a full-size tap area. */
+  .btn-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 2.75rem;
+    padding-inline: 0.25rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--color-muted);
+  }
+  .btn-text:hover {
+    color: var(--color-ink);
+  }
+  .btn-text.accent {
+    color: var(--color-accent);
+  }
 
-/* Pill chips: one height everywhere. */
-.chip {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.375rem;
-	height: 2.25rem;
-	padding: 0 0.875rem;
-	border-radius: 999px;
-	border: 1px solid var(--color-line);
-	background: var(--color-card);
-	font-size: 0.875rem;
-	white-space: nowrap;
-}
-.chip[aria-pressed='true'],
-.chip.on {
-	border-color: var(--color-accent);
-	background: var(--color-accent-soft);
-}
+  /* Pill chips: one height everywhere. */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: 2.25rem;
+    padding: 0 0.875rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-line);
+    background: var(--color-card);
+    font-size: 0.875rem;
+    white-space: nowrap;
+  }
+  .chip[aria-pressed="true"],
+  .chip.on {
+    border-color: var(--color-accent);
+    background: var(--color-accent-soft);
+  }
 
-/* Segmented control: equal widths, one line, never scrolls. */
-.seg {
-	display: grid;
-	grid-auto-flow: column;
-	grid-auto-columns: 1fr;
-	gap: 0.25rem;
-	padding: 0.25rem;
-	border-radius: 999px;
-	background: var(--color-well);
-}
-.seg > * {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	height: 2.25rem;
-	border-radius: 999px;
-	font-size: 0.875rem;
-	font-weight: 500;
-	color: var(--color-muted);
-	white-space: nowrap;
-}
-.seg > [aria-current='page'],
-.seg > [aria-pressed='true'] {
-	background: var(--color-card);
-	color: var(--color-ink);
-	box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
-}
+  /* Segmented control: equal widths, one line, never scrolls. */
+  .seg {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border-radius: 999px;
+    background: var(--color-well);
+  }
+  .seg > * {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 2.25rem;
+    border-radius: 999px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--color-muted);
+    white-space: nowrap;
+  }
+  .seg > [aria-current="page"],
+  .seg > [aria-pressed="true"] {
+    background: var(--color-card);
+    color: var(--color-ink);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  }
 }
 
 /* A short note with one action ("Done · Undo"), floating above the mic button and the tab bar. */
 @layer components {
-	.toast {
-		position: fixed;
-		inset-inline: 0;
-		bottom: calc(9.5rem + env(safe-area-inset-bottom));
-		z-index: 30;
-		margin-inline: auto;
-		display: flex;
-		width: fit-content;
-		max-width: calc(100% - 2.5rem);
-		align-items: center;
-		gap: 0.75rem;
-		padding: 0.25rem 0.25rem 0.25rem 1.25rem;
-		border-radius: 1.5rem;
-		background: var(--color-ink);
-		color: var(--color-page);
-		font-size: 0.875rem;
-		line-height: 1.35;
-		box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
-	}
-	.toast > button {
-		flex-shrink: 0;
-		height: 2.5rem;
-		padding-inline: 0.875rem;
-		border-radius: 999px;
-		font-weight: 600;
-	}
-	@media (min-width: 768px) {
-		.toast {
-			bottom: 7.5rem;
-		}
-	}
+  .toast {
+    position: fixed;
+    inset-inline: 0;
+    bottom: calc(9.5rem + env(safe-area-inset-bottom));
+    z-index: 30;
+    margin-inline: auto;
+    display: flex;
+    width: fit-content;
+    max-width: calc(100% - 2.5rem);
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.25rem 0.25rem 0.25rem 1.25rem;
+    border-radius: 1.5rem;
+    background: var(--color-ink);
+    color: var(--color-page);
+    font-size: 0.875rem;
+    line-height: 1.35;
+    box-shadow:
+      0 10px 15px -3px rgb(0 0 0 / 0.1),
+      0 4px 6px -4px rgb(0 0 0 / 0.1);
+  }
+  .toast > button {
+    flex-shrink: 0;
+    height: 2.5rem;
+    padding-inline: 0.875rem;
+    border-radius: 999px;
+    font-weight: 600;
+  }
+  @media (min-width: 768px) {
+    .toast {
+      bottom: 7.5rem;
+    }
+  }
 }

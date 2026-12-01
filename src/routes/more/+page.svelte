@@ -32,8 +32,9 @@
 
 <svelte:head><title>More · Alfred</title></svelte:head>
 
-<main class="page">
+<main class="page wide">
 	<PageHeader title="More" />
+	<div class="grid gap-8 lg:grid-cols-3 lg:gap-10">
 	{#each GROUPS as g (g.title)}
 		<Section title={g.title}>
 			<ul class="rows">
@@ -52,4 +53,5 @@
 			</ul>
 		</Section>
 	{/each}
+	</div>
 </main>

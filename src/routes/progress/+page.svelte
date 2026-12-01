@@ -10,7 +10,6 @@
 	const m = $derived(data.momentum);
 	const p = $derived(data.patterns);
 	const LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-	const WEEK_NAMES = ['3 weeks ago', '2 weeks ago', 'Last week', 'This week'];
 	const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 	const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, ''));
 	const thisWeekShown = $derived(m.week.filter((d) => d.shown).length);
@@ -23,6 +22,19 @@
 		if (Math.abs(diff) < 5) return `${thisWeek}% this week, about the same as last week.`;
 		return diff > 0 ? `${thisWeek}% this week, up from ${lastWeek}% last week.` : `${thisWeek}% this week, ${lastWeek}% last week. There's still time.`;
 	});
+	// This month as a line: one dot per day so far, how many habits you did.
+	const mo = $derived(m.month);
+	const top = $derived(Math.max(1, mo.habits, ...mo.points.map((p) => p.done)));
+	const ticks = $derived(top <= 6 ? Array.from({ length: top + 1 }, (_, i) => i) : [0, Math.round(top / 2), top]);
+	const xAt = (i: number) => (mo.days > 1 ? (i / (mo.days - 1)) * 100 : 0);
+	const yAt = (n: number) => 100 - (n / top) * 100;
+	const line = $derived(mo.points.map((p, i) => `${i ? 'L' : 'M'}${xAt(i)} ${yAt(p.done)}`).join(' '));
+	const area = $derived(mo.points.length > 1 ? `${line} L${xAt(mo.points.length - 1)} 100 L0 100 Z` : '');
+	const monthTotal = $derived(mo.points.reduce((a, p) => a + p.done, 0));
+	const best = $derived(Math.max(0, ...mo.points.map((p) => p.done)));
+	const monthName = $derived(new Date(`${data.today}T12:00:00Z`).toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' }));
+	const X_DAYS = $derived([1, 8, 15, 22, mo.days]);
+
 	const learned = $derived(p.mood.length + p.measured.length + p.together.length + p.themes.length);
 	const LOOK: { href: string; label: string; hint: string; icon: IconName }[] = [
 		{ href: '/reviews', label: 'Week and month reviews', hint: 'Your weeks, looked back on', icon: 'book' },
@@ -33,8 +45,10 @@
 
 <svelte:head><title>Progress · Alfred</title></svelte:head>
 
-<main class="page">
+<main class="page wide">
 	<PageHeader title="Progress" subtitle="What showing up is adding up to." />
+	<div class="dash">
+	<div>
 
 	<section class="card flex flex-col gap-4">
 		<div class="flex items-end justify-between gap-4">
@@ -58,16 +72,39 @@
 	{#if data.habits.length}
 		<Section title="Habits">
 			{#if trend}<p class="leading-snug">{trend}</p>{/if}
-			<div class="grid grid-cols-4 items-end gap-3" role="img" aria-label="Habits done each of the last four weeks">
-				{#each m.habits.weeks as w, i (w.start)}
-					<span class="flex flex-col items-center gap-1.5">
-						<span class="text-xs text-muted tabular-nums">{w.pct === null ? '–' : `${w.pct}%`}</span>
-						<span class="flex h-24 w-full items-end overflow-hidden rounded-lg bg-well">
-							<span class="w-full rounded-lg {i === 3 ? 'bg-accent' : 'bg-faint/60'}" style="height: {w.pct ?? 0}%"></span>
-						</span>
-						<span class="text-center text-[0.6875rem] leading-tight {i === 3 ? 'font-semibold text-ink' : 'text-muted'}">{WEEK_NAMES[i]}</span>
-					</span>
-				{/each}
+			<div class="flex flex-col gap-2">
+				<div class="flex items-baseline justify-between gap-3">
+					<span class="text-sm font-semibold">{monthName}</span>
+					<span class="text-sm text-muted">{monthTotal} done{best ? ` · best day ${best}` : ''}</span>
+				</div>
+				<div class="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2">
+					<div class="relative h-40 lg:h-56" aria-hidden="true">
+						{#each ticks as t (t)}
+							<span class="absolute right-0 -translate-y-1/2 text-[0.6875rem] text-faint tabular-nums" style="top: {yAt(t)}%">{t}</span>
+						{/each}
+					</div>
+					<div class="relative h-40 lg:h-56">
+						<svg class="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="{monthName}: habits done each day, {monthTotal} in all">
+							{#each ticks as t (t)}
+								<line x1="0" x2="100" y1={yAt(t)} y2={yAt(t)} stroke="var(--color-line)" stroke-width="1" vector-effect="non-scaling-stroke" />
+							{/each}
+							{#if area}<path d={area} fill="var(--color-accent)" opacity="0.08" />{/if}
+							<path d={line} fill="none" stroke="var(--color-accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+							{#each mo.points as p, i (p.date)}
+								<path d="M{xAt(i)} {yAt(p.done)} h0" stroke="var(--color-accent)" stroke-width={p.date === data.today ? 10 : 6} stroke-linecap="round" vector-effect="non-scaling-stroke"
+									><title>{Number(p.date.slice(8))} {monthName}: {p.done}</title></path
+								>
+							{/each}
+						</svg>
+					</div>
+					<span></span>
+					<div class="relative mt-1.5 h-4" aria-hidden="true">
+						{#each X_DAYS as d (d)}
+							<span class="absolute -translate-x-1/2 text-[0.6875rem] text-faint tabular-nums" style="left: {xAt(d - 1)}%">{d}</span>
+						{/each}
+					</div>
+				</div>
+				<p class="text-xs text-muted">Habits done each day this month.</p>
 			</div>
 			<ul class="rows">
 				{#each data.habits as h (h.id)}
@@ -86,6 +123,8 @@
 		</Section>
 	{/if}
 
+	</div>
+	<div>
 	{#if m.promises.answered}
 		<Section title="Kept your word">
 			<p class="leading-snug">
@@ -141,4 +180,6 @@
 			{/each}
 		</ul>
 	</Section>
+	</div>
+	</div>
 </main>

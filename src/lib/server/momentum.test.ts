@@ -51,7 +51,23 @@ describe('momentum', () => {
 		const m = await momentum(db, TODAY, TZ);
 		expect(m.habits.lastWeek).toBe(57);
 		expect(m.habits.thisWeek).toBe(100);
-		expect(m.habits.weeks).toHaveLength(4);
+	});
+
+	it('this month, day by day: how many habits you did, up to today', async () => {
+		const db = testDb();
+		const a = await createHabit(db, { name: 'Gym', schedule: 'daily' }, MADE);
+		const b = await createHabit(db, { name: 'Read', schedule: 'daily' }, MADE);
+		await toggleHabitLog(db, a.id, '2026-11-30'); // last month, not in December
+		await toggleHabitLog(db, a.id, '2026-12-01');
+		await toggleHabitLog(db, b.id, '2026-12-01');
+		await toggleHabitLog(db, b.id, '2026-12-02');
+		const m = await momentum(db, TODAY, TZ);
+		expect(m.month.days).toBe(31);
+		expect(m.month.habits).toBe(2);
+		expect(m.month.points).toEqual([
+			{ date: '2026-12-01', done: 2 },
+			{ date: '2026-12-02', done: 1 }
+		]);
 	});
 
 	it('kept your word: the answers to "did you do the one thing"', async () => {
