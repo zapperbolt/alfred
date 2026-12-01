@@ -21,10 +21,10 @@
 		c.client_id.startsWith('checkin-') ? checkinBlocks(c.raw_input).map((b) => b.text).filter(Boolean).join(' · ') || c.raw_input : c.raw_input;
 </script>
 
-<svelte:head><title>Inbox · Alfred</title></svelte:head>
+<svelte:head><title>Everything you said · Alfred</title></svelte:head>
 
 <main class="page">
-	<PageHeader title="Inbox" subtitle="Everything you said, exactly as you said it." back={{ href: '/more', label: 'More' }} />
+	<PageHeader title="Everything you said" subtitle="Each entry exactly as you said it, and what Alfred sorted from it." back={{ href: '/more', label: 'More' }} />
 	<Segmented
 		label="Which captures"
 		value={data.waiting ? 'waiting' : 'all'}

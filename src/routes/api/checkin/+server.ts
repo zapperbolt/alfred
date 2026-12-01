@@ -2,6 +2,8 @@ import { json } from '@sveltejs/kit';
 import { processCapture } from '$lib/server/captures';
 import { checkinDate, checkinStatus, saveCheckin } from '$lib/server/checkin';
 import { getSettings } from '$lib/server/db';
+import { momentum } from '$lib/server/momentum';
+import { listHabits } from '$lib/server/records/habits';
 import { intentionFor } from '$lib/server/rituals';
 import { isIsoDate } from '$lib/time';
 import type { RequestHandler } from './$types';
@@ -30,5 +32,11 @@ export const POST: RequestHandler = async ({ platform, request }) => {
 		timezone
 	);
 	if (r.created && r.captureId) platform!.ctx.waitUntil(processCapture(env, r.captureId).catch(() => undefined));
-	return json(r, { status: r.created ? 201 : 200 });
+	// The day, added up, for the goodnight screen.
+	const [m, habits] = await Promise.all([momentum(env.DB, b.date, timezone), listHabits(env.DB, b.date)]);
+	const asked = habits.filter((h) => h.dueToday || h.doneToday);
+	// Checking in is showing up, even before the page is written.
+	const shownUp = m.week.some((d) => d.date === b.date && d.shown) ? m.shownUp : m.shownUp + 1;
+	const day = { shownUp, habitsDone: asked.filter((h) => h.doneToday).length, habitsAsked: asked.length, missed: asked.filter((h) => !h.doneToday).map((h) => h.name).slice(0, 3) };
+	return json({ ...r, day }, { status: r.created ? 201 : 200 });
 };

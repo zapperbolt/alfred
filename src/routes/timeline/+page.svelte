@@ -29,7 +29,7 @@
 <svelte:head><title>Timeline · Alfred</title></svelte:head>
 
 <main class="page">
-	<PageHeader title="Timeline" subtitle="Your life in order: goals, big days, people and what you learned." back={{ href: '/more', label: 'More' }} />
+	<PageHeader title="Timeline" subtitle="Your life in order: goals, big days, people and what you learned." back={{ href: '/progress', label: 'Progress' }} />
 
 	{#each data.months as m (m.month)}
 		<Section title={monthLabel(m.month)}>

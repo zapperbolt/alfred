@@ -4,13 +4,13 @@
 	// never a run of days (senate D13): a missed day is an empty dot, never red.
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError } from '$lib/client/api';
-	import Check from '$lib/components/ui/Check.svelte';
+	import HabitRow from '$lib/components/HabitRow.svelte';
 	import EmptyState from '$lib/components/ui/EmptyState.svelte';
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import PageHeader from '$lib/components/ui/PageHeader.svelte';
 	import Section from '$lib/components/ui/Section.svelte';
 	import Segmented from '$lib/components/ui/Segmented.svelte';
-	import { dayList, fmt, LETTER, NAME, readNumber, SCHEDULES, sentence, TIMES, WEEK } from './words';
+	import { dayList, LETTER, NAME, readNumber, SCHEDULES, sentence, TIMES, WEEK } from './words';
 
 	let { data } = $props();
 	type Habit = (typeof data.habits)[number];
@@ -118,72 +118,11 @@
 	}
 </script>
 
-{#snippet strip(h: Habit)}
-	<span class="flex shrink-0 items-center gap-1" role="img" aria-label="Last 7 days: {h.last7.filter((d) => d.done).length} done">
-		{#each h.last7 as d (d.date)}
-			<span
-				class="h-2 w-2 rounded-full {d.done && !d.minimum ? 'bg-accent' : d.done ? 'border-[1.5px] border-accent' : 'bg-line'}"
-				style={d.done && d.minimum ? 'background: linear-gradient(to top, var(--color-accent) 50%, transparent 50%)' : undefined}
-				title={d.date}
-			></span>
-		{/each}
-	</span>
-{/snippet}
-
-{#snippet row(h: Habit, meta: string)}
-	{@const off = h.schedule === 'days' && !h.dueToday && !h.doneToday}
-	<li>
-		<div class="row {off ? 'opacity-55' : ''}">
-			{#if h.unit}
-				<!-- Same slot as the tick, so every name lines up; the number is logged on the line below. -->
-				<span class="-m-2.5 flex h-11 w-11 shrink-0 items-center justify-center" aria-hidden="true">
-					<span class="flex h-[22px] w-[22px] items-center justify-center rounded-full border-[1.5px] {h.doneToday ? 'border-accent bg-accent text-page' : 'border-faint'}">
-						{#if h.doneToday}<Icon name="check" size={14} />{/if}
-					</span>
-				</span>
-			{:else}
-				<Check checked={h.doneToday} label="Done today: {h.name}" onclick={() => tick(h)} />
-			{/if}
-			<a href="/habits/{h.id}" class="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
-				<span class="truncate leading-snug">{h.name}</span>
-				{#if meta || h.consistency !== null || h.backOnIt}
-					<span class="text-xs text-muted">
-						{[meta, h.consistency !== null ? `${h.consistency}% lately` : ''].filter(Boolean).join(' · ')}
-						{#if h.backOnIt}<span class="text-accent">{meta || h.consistency !== null ? ' · ' : ''}Back on it</span>{/if}
-					</span>
-				{/if}
-			</a>
-			{@render strip(h)}
-		</div>
-		{#if h.unit && !off}
-			<div class="-mt-1 pb-3 pl-9">
-				<label class="flex h-10 w-fit items-center gap-1.5 rounded-xl border border-line bg-card pr-3 pl-1 focus-within:outline-2 focus-within:outline-accent">
-					<input
-						type="text"
-						inputmode="decimal"
-						class="h-full w-14 bg-transparent text-center text-base tabular-nums outline-none"
-						value={h.valueToday ?? ''}
-						placeholder="–"
-						aria-label="{h.name} today, in {h.unit}"
-						onchange={(e) => logValue(h, e.currentTarget)}
-					/>
-					<span class="max-w-40 truncate text-sm whitespace-nowrap text-muted">{h.target_value !== null ? `of ${fmt(h.target_value)} ` : ''}{h.unit} today</span>
-				</label>
-			</div>
-		{/if}
-		{#if h.minimum && !h.doneToday && !off}
-			<div class="-mt-1 pb-3 pl-9">
-				<button type="button" class="chip max-w-full" disabled={busy[h.id]} onclick={() => tick(h, true)}><span class="truncate">Did the small version: {h.minimum}</span></button>
-			</div>
-		{/if}
-	</li>
-{/snippet}
-
 <svelte:head><title>Habits · Alfred</title></svelte:head>
 
 <main class="page">
 	<div class="flex flex-col gap-3">
-		<PageHeader title="Habits" subtitle="A missed day is just a day." />
+		<PageHeader title="Habits" subtitle="Tick them on Today. Here you add, change and look back." back={{ href: '/', label: 'Today' }} />
 		{#if !adding}
 			<button type="button" class="btn-text accent -mr-1 gap-1 self-end" onclick={() => (adding = true)}><Icon name="plus" size={18} />Add habit</button>
 		{/if}
@@ -258,7 +197,7 @@
 					<div>
 						{#if dailyGroups.length > 1}<p class="eyebrow">{g.label}</p>{/if}
 						<ul class="rows">
-							{#each g.habits as h (h.id)}{@render row(h, '')}{/each}
+							{#each g.habits as h (h.id)}<HabitRow {h} today={data.today} busy={busy[h.id]} ontick={(min) => tick(h, min)} onlog={(el) => logValue(h, el)} />{/each}
 						</ul>
 					</div>
 				{/each}
@@ -269,7 +208,7 @@
 	{#if setDays.length}
 		<Section title="On set days">
 			<ul class="rows">
-				{#each setDays as h (h.id)}{@render row(h, `${dayList(h.days)}${!h.dueToday ? ' · Not today' : ''}`)}{/each}
+				{#each setDays as h (h.id)}<HabitRow {h} today={data.today} meta={`${dayList(h.days)}${!h.dueToday ? ' · Not today' : ''}`} busy={busy[h.id]} ontick={(min) => tick(h, min)} onlog={(el) => logValue(h, el)} />{/each}
 			</ul>
 		</Section>
 	{/if}
@@ -277,7 +216,7 @@
 	{#if weekly.length}
 		<Section title="Each week">
 			<ul class="rows">
-				{#each weekly as h (h.id)}{@render row(h, `${Math.min(h.week.done, h.week.target)} of ${h.week.target} this week`)}{/each}
+				{#each weekly as h (h.id)}<HabitRow {h} today={data.today} busy={busy[h.id]} ontick={(min) => tick(h, min)} onlog={(el) => logValue(h, el)} />{/each}
 			</ul>
 		</Section>
 	{/if}

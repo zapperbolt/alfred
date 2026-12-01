@@ -73,16 +73,17 @@ describe('loadToday', () => {
 		expect(t.today).toBe('2026-12-01');
 		expect(t.habitsToday[0].doneToday).toBe(false); // yesterday's tick is not today's
 	});
-	it('morning overview: habits still to do this week, and last night’s "do differently"', async () => {
+	it("today's focus is last night's 'do differently', all day, and an intention set for today wins", async () => {
 		const db = testDb();
 		await seed(db);
 		await db.prepare("INSERT INTO habits (id, name, target_per_week, created_at) VALUES ('g', 'Gym', 3, 'x'), ('r', 'Read', 1, 'x')").run();
 		await db.prepare("INSERT INTO habit_log (id, habit_id, date, created_at) VALUES ('l1', 'g', '2026-11-30', 'x'), ('l2', 'r', '2026-11-30', 'x')").run();
 		await saveCheckin(db, { date: '2026-11-30', answers: { day: 'ok', differently: 'sleep before midnight' } }, TZ, at('2026-11-30T22:00:00'));
 		const t = await loadToday(db, TZ, at('2026-12-01T08:00:00'));
-		expect(t.overview).not.toHaveProperty('habitsToGo'); // never shown: dropped from the payload
-		expect(t.overview!.fromLastNight?.text).toBe('sleep before midnight');
-		expect((await loadToday(db, TZ, at('2026-12-01T13:00:00'))).overview).toBeNull();
+		expect(t.focus?.text).toBe('sleep before midnight');
+		expect((await loadToday(db, TZ, at('2026-12-01T21:00:00'))).focus?.text).toBe('sleep before midnight');
+		await saveCheckin(db, { date: '2026-11-30', answers: {}, tomorrow: 'Gym at 6' }, TZ, at('2026-11-30T22:30:00'));
+		expect((await loadToday(db, TZ, at('2026-12-01T13:00:00'))).focus?.text).toBe('Gym at 6.');
 	});
 	it('tells Today whether the evening check-in is due', async () => {
 		const db = testDb();

@@ -29,7 +29,7 @@
 <svelte:head><title>Reviews · Alfred</title></svelte:head>
 
 <main class="page">
-	<PageHeader title="Reviews" subtitle="A look back at each week and month, counted from what you did." back={{ href: '/more', label: 'More' }} />
+	<PageHeader title="Reviews" subtitle="A look back at each week and month, counted from what you did." back={{ href: '/progress', label: 'Progress' }} />
 	<Segmented
 		label="Which reviews"
 		options={[

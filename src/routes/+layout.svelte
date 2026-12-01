@@ -19,26 +19,29 @@
 	const TABS: { href: string; label: string; icon: IconName }[] = [
 		{ href: '/', label: 'Today', icon: 'sun' },
 		{ href: '/tasks', label: 'Tasks', icon: 'check' },
-		{ href: '/habits', label: 'Habits', icon: 'habit' },
 		{ href: '/journal', label: 'Journal', icon: 'book' },
+		{ href: '/progress', label: 'Progress', icon: 'trend' },
 		{ href: '/more', label: 'More', icon: 'grid' }
 	];
 	const SIDE = [
 		...TABS.slice(0, 4),
-		{ href: '/calendar', label: 'Calendar' },
+		{ href: '/habits', label: 'Habits' },
 		{ href: '/goals', label: 'Goals' },
-		{ href: '/people', label: 'People' },
+		{ href: '/calendar', label: 'Calendar' },
 		{ href: '/notes', label: 'Notes' },
-		{ href: '/timeline', label: 'Timeline' },
-		{ href: '/reviews', label: 'Reviews' },
-		{ href: '/patterns', label: 'Patterns' },
-		{ href: '/inbox', label: 'Inbox' },
-		{ href: '/ask', label: 'Ask' },
+		{ href: '/people', label: 'People' },
 		{ href: '/settings', label: 'Settings' }
 	];
-	const MORE = ['/more', '/calendar', '/goals', '/people', '/notes', '/timeline', '/reviews', '/patterns', '/inbox', '/ask', '/settings'];
+	const MORE = ['/more', '/habits', '/calendar', '/goals', '/people', '/notes', '/inbox', '/settings'];
+	const PROGRESS = ['/progress', '/reviews', '/timeline', '/ask'];
 	const active = (href: string) =>
-		href === '/' ? page.url.pathname === '/' : href === '/more' ? MORE.some((p) => page.url.pathname.startsWith(p)) : page.url.pathname.startsWith(href);
+		href === '/'
+			? page.url.pathname === '/'
+			: href === '/more'
+				? MORE.some((p) => page.url.pathname.startsWith(p))
+				: href === '/progress'
+					? PROGRESS.some((p) => page.url.pathname.startsWith(p))
+					: page.url.pathname.startsWith(href);
 
 	async function send() {
 		if (!navigator.onLine) return;

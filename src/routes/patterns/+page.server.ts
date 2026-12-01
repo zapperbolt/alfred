@@ -1,10 +1,5 @@
-import { getSettings } from '$lib/server/db';
-import { patterns } from '$lib/server/patterns';
-import { todayIn } from '$lib/time';
+import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ platform }) => {
-	const db = platform!.env.DB;
-	const today = todayIn((await getSettings(db)).timezone);
-	return { patterns: await patterns(db, today) };
-};
+// Patterns now live on Progress, with everything else that looks back.
+export const load: PageServerLoad = () => redirect(308, '/progress');

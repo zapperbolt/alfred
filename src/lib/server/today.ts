@@ -11,6 +11,7 @@ import { listNotes } from './records/notes';
 import { listTasks } from './records/tasks';
 import { checkinStatus, lastNightDifferently } from './checkin';
 import { getDay, morningStatusAt } from './morning';
+import { momentum } from './momentum';
 import { nudges } from './nudges';
 import { eventsBetween } from './records/events';
 import { intentionFor, isWeekReviewTime, latestPageToday, nextFollowUp, weekInWords } from './rituals';
@@ -37,7 +38,7 @@ export async function loadToday(db: D1Database, tz: string, now: Date = new Date
 	const welcomeBack = !!lastCapture && daysBetween(lastCapture, date) >= 3;
 	const weekTime = isWeekReviewTime(tz, now, hour);
 
-	const [reflection, intention, followUp, noticed, allToday, habits, important, ago, moodPage, upcoming, day, review, checkin, fromLastNight, lastPage, week] = await Promise.all([
+	const [reflection, intention, followUp, noticed, allToday, habits, important, ago, moodPage, upcoming, day, review, checkin, fromLastNight, lastPage, week, moves] = await Promise.all([
 		db.prepare('SELECT learnings, briefing FROM reflections WHERE date = ?').bind(addDays(date, -1)).first<{ learnings: string; briefing: string }>(),
 		intentionFor(db, date),
 		nextFollowUp(db, date, now),
@@ -57,12 +58,13 @@ export async function loadToday(db: D1Database, tz: string, now: Date = new Date
 			.bind(new Date(now.getTime() - 2 * 86_400_000).toISOString())
 			.first<{ period: string; kind: string }>(),
 		checkinStatus(db, tz, now),
-		// The morning overview (owner's decision, 2026-11-30): what's possible today, never misses.
-		mode === 'morning' ? lastNightDifferently(db, today) : Promise.resolve(null),
+		// What you said last night you'd do differently is today's focus, all day.
+		lastNightDifferently(db, date),
 		welcomeBack
 			? db.prepare("SELECT id, date, body FROM journal WHERE quick = 0 AND type != 'intention' ORDER BY date DESC, created_at DESC").first<{ id: string; date: string; body: string }>()
 			: Promise.resolve(null),
-		weekTime ? weekInWords(db, date, tz) : Promise.resolve(null)
+		weekTime ? weekInWords(db, date, tz) : Promise.resolve(null),
+		momentum(db, today, tz)
 	]);
 	// Shares what was just read, so nothing is loaded twice.
 	const nudgeList = await nudges(db, tz, now, !!settings.honest, { habits, events: upcoming });
@@ -75,7 +77,8 @@ export async function loadToday(db: D1Database, tz: string, now: Date = new Date
 	return {
 		date,
 		today,
-		overview: mode === 'morning' ? { fromLastNight } : null,
+		focus: intention?.body?.trim() ? { text: intention.body.trim(), journal_id: intention.id } : fromLastNight,
+		momentum: moves,
 		morning: { status: morningStatusAt(!!day, hour), day },
 		eventsToday: upcoming.filter((e) => e.date === today),
 		comingUp: upcoming.filter((e) => e.date > today),
@@ -84,7 +87,8 @@ export async function loadToday(db: D1Database, tz: string, now: Date = new Date
 		plannedMin: openToday.reduce((n, t) => n + (t.estimate_min ?? 0), 0),
 		dayHours: settings.day_hours,
 		habitsToday,
-		nudges: nudgeList.slice(0, 3),
+		habitCount: habits.length,
+		nudges: nudgeList.slice(0, 2),
 		review,
 		checkin,
 		greeting,

@@ -12,6 +12,7 @@
 	import PromptLine from '$lib/components/PromptLine.svelte';
 	import WeekInWords from '$lib/components/WeekInWords.svelte';
 	import WelcomeBack from '$lib/components/WelcomeBack.svelte';
+	import HabitRow from '$lib/components/HabitRow.svelte';
 	import Check from '$lib/components/ui/Check.svelte';
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import Section from '$lib/components/ui/Section.svelte';
@@ -84,7 +85,26 @@
 	}
 	const toggleThree = (p: { task_id: string; done: boolean }) => setTask(p.task_id, { status: p.done ? 'todo' : 'done' });
 	const drop = (id: string) => run(id, () => api.remove('tasks', id));
-	const tick = (id: string) => run(id, () => api.toggleHabit(id, data.today));
+	const tick = (id: string, min = false) => run(id, () => api.toggleHabit(id, data.today, min));
+	function logValue(h: (typeof data.habitsToday)[number], input: HTMLInputElement) {
+		const raw = input.value.trim().replace(',', '.');
+		const value = raw === '' ? null : Number(raw);
+		if (value !== null && !Number.isFinite(value)) {
+			input.value = h.valueToday === null ? '' : String(h.valueToday);
+			oops = 'That needs to be a number.';
+			return;
+		}
+		if (value === h.valueToday) return;
+		void run(h.id, () => api.post(`/api/habits/${h.id}/log`, { value, date: data.today }));
+	}
+
+	// Today in one number: habits asked of today and your three, done out of all.
+	const doneCount = $derived(data.habitsToday.filter((h) => h.doneToday).length + priorities.filter((p) => p.done).length);
+	const totalCount = $derived(data.habitsToday.length + priorities.length);
+	const ring = $derived(totalCount ? doneCount / totalCount : 0);
+	const m = $derived(data.momentum);
+	const LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+	const daysWord = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 	const followUp = (id: string, answer: 'done' | 'still_on' | 'let_go') => run(id, () => api.post('/api/rituals', { action: 'follow-up', task_id: id, answer }));
 
 	const hm = (min: number) => (min < 60 ? `${min}m` : `${Math.floor(min / 60)}h${min % 60 ? ` ${min % 60}m` : ''}`);
@@ -120,6 +140,55 @@
 		<h1>{longDate}</h1>
 	</header>
 
+	<section class="card flex flex-col gap-4" aria-label="Today at a glance">
+		<div class="flex items-center gap-4">
+			{#if totalCount}
+				<svg viewBox="0 0 44 44" class="h-16 w-16 shrink-0 -rotate-90" role="img" aria-label="{doneCount} of {totalCount} done today">
+					<circle cx="22" cy="22" r="19" fill="none" stroke="var(--color-line)" stroke-width="4" />
+					<circle
+						cx="22"
+						cy="22"
+						r="19"
+						fill="none"
+						opacity={ring ? 1 : 0}
+						stroke="var(--color-accent)"
+						stroke-width="4"
+						stroke-linecap="round"
+						pathLength="100"
+						stroke-dasharray="{ring * 100} 100"
+						class="transition-[stroke-dasharray] duration-500"
+					/>
+					<text x="22" y="22" transform="rotate(90 22 22)" text-anchor="middle" dominant-baseline="central" class="fill-ink text-[0.6875rem] font-semibold tabular-nums">{doneCount}/{totalCount}</text>
+				</svg>
+			{/if}
+			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+				{#if data.focus}
+					<span class="text-xs font-semibold text-muted">Today's focus</span>
+					<span class="serif text-lg leading-snug break-words">{data.focus.text}</span>
+				{:else if totalCount && doneCount === totalCount}
+					<span class="serif text-lg leading-snug">Everything for today is done.</span>
+				{:else if totalCount}
+					<span class="serif text-lg leading-snug">{totalCount - doneCount} left for today</span>
+					<span class="text-sm text-muted">One at a time.</span>
+				{:else}
+					<span class="serif text-lg leading-snug">Add a habit or say what today is for.</span>
+					<span class="text-sm text-muted">Tap the mic and talk, Alfred sorts it.</span>
+				{/if}
+			</div>
+		</div>
+		<div class="flex items-center justify-between gap-3 border-t border-line pt-3">
+			<span class="text-sm text-muted">{m.shownUp ? `Shown up ${daysWord(m.shownUp)}` : 'Day one'}</span>
+			<span class="grid grid-cols-7 gap-1.5" role="img" aria-label="This week: shown up {m.week.filter((d) => d.shown).length} of {m.week.filter((d) => !d.future).length} days so far">
+				{#each m.week as d, i (d.date)}
+					<span class="flex w-4 flex-col items-center gap-1">
+						<span class="text-[0.625rem] leading-none {d.today ? 'font-semibold text-ink' : 'text-faint'}">{LETTERS[i]}</span>
+						<span class="h-2.5 w-2.5 rounded-full {d.shown ? 'bg-accent' : d.today ? 'border-[1.5px] border-accent' : d.future ? 'border border-line' : 'bg-line'}"></span>
+					</span>
+				{/each}
+			</span>
+		</div>
+	</section>
+
 	{#if data.welcomeBack}
 		<WelcomeBack lastPage={data.lastPage} overdueCount={data.overdueCount} />
 	{/if}
@@ -148,6 +217,23 @@
 		<PromptLine prompt={data.prompt} />
 	{/if}
 
+	{#if data.habitsToday.length}
+		<Section title="Habits">
+			{#snippet action()}<a href="/habits" class="btn-text -mr-1 text-sm">Edit</a>{/snippet}
+			<ul class="rows">
+				{#each data.habitsToday as h (h.id)}
+					<HabitRow {h} today={data.today} busy={busy[h.id]} ontick={(min) => tick(h.id, min)} onlog={(el) => logValue(h, el)} />
+				{/each}
+			</ul>
+		</Section>
+	{:else if !data.habitCount}
+		<a href="/habits" class="card flex items-center gap-4">
+			<span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-well text-muted"><Icon name="habit" /></span>
+			<span class="flex min-w-0 flex-1 flex-col"><span class="font-semibold">Start a habit</span><span class="text-sm text-muted">Something small you'll do every day</span></span>
+			<Icon name="right" class="shrink-0 text-faint" />
+		</a>
+	{/if}
+
 	{#if priorities.length}
 		<Section title="Your three" card>
 			<ul class="rows">
@@ -161,13 +247,6 @@
 			</ul>
 			{#if data.morning.day?.obstacle}<p class="text-sm text-muted">Watch out for: {data.morning.day.obstacle}</p>{/if}
 		</Section>
-	{/if}
-
-	{#if data.overview?.fromLastNight}
-		<a href="/journal/{data.overview.fromLastNight.journal_id}" class="flex flex-col gap-1 rounded-card bg-well px-4 py-3">
-			<span class="text-xs font-semibold text-muted">Last night you said you'd do differently</span>
-			<span class="serif leading-snug break-words">“{data.overview.fromLastNight.text}”</span>
-		</a>
 	{/if}
 
 	{#if data.nudges.length}
@@ -257,29 +336,6 @@
 					{/if}
 				</p>
 			{/if}
-		</Section>
-	{/if}
-
-	{#if data.habitsToday.length}
-		<Section title="Habits today">
-			<ul class="flex flex-wrap gap-2">
-				{#each data.habitsToday as h (h.id)}
-					<li class="max-w-full">
-						{#if h.unit}
-							<a href="/habits" class="chip max-w-full" aria-label="{h.name}: log a number">
-								<span class="truncate">{h.name}</span>
-								<span class="shrink-0 text-muted tabular-nums">{h.valueToday ?? '–'}{h.target_value ? `/${h.target_value}` : ''} {h.unit}</span>
-							</a>
-						{:else}
-							<button type="button" class="chip max-w-full" aria-pressed={h.doneToday} disabled={busy[h.id]} onclick={() => tick(h.id)}>
-								{#if h.doneToday}<Icon name="check" size={16} class="shrink-0 text-accent" />{/if}
-								<span class="truncate">{h.name}</span>
-								{#if h.schedule === 'weekly'}<span class="shrink-0 text-muted tabular-nums">{h.week.done}/{h.week.target}</span>{/if}
-							</button>
-						{/if}
-					</li>
-				{/each}
-			</ul>
 		</Section>
 	{/if}
 

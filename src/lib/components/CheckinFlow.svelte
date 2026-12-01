@@ -90,6 +90,8 @@
 	// After saving, Alfred reads the page; what it notices is shown right here.
 	let noticed = $state<Capture | null>(null);
 	let reading = $state(false);
+	type Day = { shownUp: number; habitsDone: number; habitsAsked: number; missed: string[] };
+	let day = $state<Day | null>(null);
 	let chips = $state<NoticedChips | null>(null);
 
 	async function toggleThree(i: number) {
@@ -109,12 +111,11 @@
 			}
 		}
 		reading = false;
-		// Closed while Alfred was reading: finish() already ran.
-		if (!noticed && checkin.open) finish();
 	}
 
 	function finish() {
 		reading = false;
+		day = null;
 		if (chips?.pending()) void chips.save();
 		noticed = null;
 		checkin.close();
@@ -126,7 +127,7 @@
 	async function save() {
 		saving = true;
 		try {
-			const r = await api.post<{ captureId: string | null; created: boolean }>('/api/checkin', {
+			const r = await api.post<{ captureId: string | null; created: boolean; day?: Day }>('/api/checkin', {
 				date: checkin.date,
 				answers: draft.answers,
 				mood: draft.mood,
@@ -134,8 +135,9 @@
 				oneThing: draft.oneThing
 			});
 			clearDraft(checkin.date);
+			day = r.day ?? null;
 			if (r.captureId && r.created) void waitForNoticed(r.captureId);
-			else finish();
+			else if (!day) finish();
 		} catch {
 			note = "Couldn't save just now. Your answers are kept on this device; try again in a moment.";
 		} finally {
@@ -156,18 +158,31 @@
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && checkin.open && !reading && !noticed && close()} />
 
-{#if checkin.open && (reading || noticed)}
+{#if checkin.open && (reading || noticed || day)}
 	<div class="fixed inset-0 z-50 flex flex-col bg-page" role="dialog" aria-modal="true" aria-label="Evening check-in saved">
 		<div class="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col justify-center-safe gap-6 overflow-y-auto px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
 			<p class="eyebrow">Saved to your journal</p>
+			{#if !noticed}<h1 class="text-[1.75rem]">Goodnight.</h1>{/if}
+			{#if day}
+				<div class="card flex flex-col gap-3">
+					<p class="serif text-xl leading-snug">
+						{day.habitsAsked ? `${day.habitsDone} of ${day.habitsAsked} habits today.` : 'Today is written down.'}
+						That's {day.shownUp} {day.shownUp === 1 ? 'day' : 'days'} you've shown up.
+					</p>
+					{#if day.missed.length && day.habitsDone < day.habitsAsked}
+						<p class="text-sm text-muted">Tomorrow's chance: {day.missed.join(', ')}.</p>
+					{:else if day.habitsAsked}
+						<p class="text-sm text-muted">Every habit done. That's how momentum starts.</p>
+					{/if}
+				</div>
+			{/if}
 			{#if noticed}
 				<h1 class="text-[1.75rem]">Anything to keep?</h1>
 				<NoticedChips bind:this={chips} capture={noticed} onchange={(c) => (c.status === 'review' || c.status === 'question' ? (noticed = c) : finish())} />
-			{:else}
-				<h1 class="text-[1.75rem]">Goodnight.</h1>
-				<p class="flex items-center gap-2 text-muted"><span class="h-2 w-2 animate-pulse rounded-full bg-accent"></span>Alfred is reading it for anything to keep…</p>
+			{:else if reading}
+				<p class="flex items-center gap-2 text-sm text-muted"><span class="h-2 w-2 animate-pulse rounded-full bg-accent"></span>Alfred is reading it for anything to keep…</p>
 			{/if}
-			<button type="button" class="btn-ghost w-full" onclick={finish}>{noticed ? 'Done' : 'Close'}</button>
+			<button type="button" class="{noticed || reading ? 'btn-ghost' : 'btn'} w-full" onclick={finish}>{noticed ? 'Done' : 'Goodnight'}</button>
 		</div>
 	</div>
 {:else if checkin.open && step}

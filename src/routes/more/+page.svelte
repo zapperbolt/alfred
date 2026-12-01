@@ -6,32 +6,26 @@
 	type Link = { href: string; label: string; hint: string; icon: IconName };
 	const GROUPS: { title: string; links: Link[] }[] = [
 		{
-			title: 'Plan',
+			title: 'Your life',
 			links: [
-				{ href: '/calendar', label: 'Calendar', hint: 'Trips, exams, birthdays and deadlines', icon: 'calendar' },
-				{ href: '/goals', label: 'Goals', hint: 'What you are working towards', icon: 'target' }
+				{ href: '/habits', label: 'Habits', hint: 'Add, change or pause a habit', icon: 'habit' },
+				{ href: '/goals', label: 'Goals', hint: 'What you are working towards', icon: 'target' },
+				{ href: '/calendar', label: 'Calendar', hint: 'Trips, exams, birthdays and deadlines', icon: 'calendar' }
 			]
 		},
 		{
-			title: 'People & memory',
+			title: 'Kept for you',
 			links: [
-				{ href: '/people', label: 'People', hint: 'Who matters and what you know about them', icon: 'people' },
 				{ href: '/notes', label: 'Notes', hint: 'Ideas, memories, decisions and links', icon: 'star' },
-				{ href: '/timeline', label: 'Timeline', hint: 'Your life in order', icon: 'timeline' }
+				{ href: '/people', label: 'People', hint: 'Who matters and what you know about them', icon: 'people' }
 			]
 		},
 		{
-			title: 'Looking back',
+			title: 'Alfred',
 			links: [
-				{ href: '/reviews', label: 'Reviews', hint: 'Each week and month, looked back on', icon: 'book' },
-				{ href: '/patterns', label: 'Patterns', hint: 'What goes with a good day', icon: 'trend' },
-				{ href: '/inbox', label: 'Inbox', hint: 'Everything you said, exactly as said', icon: 'mic' },
-				{ href: '/ask', label: 'Ask', hint: 'Search and ask about your own words', icon: 'keyboard' }
+				{ href: '/inbox', label: 'Everything you said', hint: 'Each entry exactly as said, and what Alfred sorted', icon: 'mic' },
+				{ href: '/settings', label: 'Settings', hint: 'Face ID, reminders, honest mode, export', icon: 'gear' }
 			]
-		},
-		{
-			title: 'Settings',
-			links: [{ href: '/settings', label: 'Settings', hint: 'Face ID, reminders, honest mode, export', icon: 'gear' }]
 		}
 	];
 </script>

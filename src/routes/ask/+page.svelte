@@ -86,7 +86,7 @@
 <svelte:head><title>Ask · Alfred</title></svelte:head>
 
 <main class="page">
-	<PageHeader title="Ask Alfred" subtitle="Search your own words, or ask a question about them." back={{ href: '/more', label: 'More' }} />
+	<PageHeader title="Ask Alfred" subtitle="Search your own words, or ask a question about them." back={{ href: '/progress', label: 'Progress' }} />
 	<div class="flex flex-col gap-3">
 		<form
 			class="flex gap-2"
