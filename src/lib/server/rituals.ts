@@ -5,6 +5,8 @@ import { weekQuestionFor } from '$lib/prompts';
 import { addDays, localWeekday, startOfDayUtc, todayIn, weekStart } from '$lib/time';
 import { mechanicalClean, titleFrom } from './clean';
 import { newId, nowIso, parseJson } from './db';
+import { MAX_OPEN_HOLDS, openHolds } from './file';
+import { InvalidInput } from './records/util';
 import type { JournalRow } from './captures';
 import { updateJournalFields } from './records/journal';
 import type { Task } from './records/tasks';
@@ -72,9 +74,10 @@ export async function nextFollowUp(db: D1Database, today: string, now: Date = ne
 	if (asked) return asked;
 	const next = await db
 		.prepare(
-			"SELECT * FROM tasks WHERE hold = 1 AND follow_up IS NULL AND status != 'done' AND (due_date <= ? OR (due_date IS NULL AND substr(created_at, 1, 10) < ?)) ORDER BY due_date, created_at LIMIT 1"
+			// A weekly commitment is asked about on the last day of its week (coach senate D14).
+			"SELECT * FROM tasks WHERE hold = 1 AND follow_up IS NULL AND status != 'done' AND (due_date <= ? OR (due_date IS NULL AND week_of IS NULL AND substr(created_at, 1, 10) < ?) OR (week_of IS NOT NULL AND date(week_of, '+6 days') = ?)) ORDER BY due_date, created_at LIMIT 1"
 		)
-		.bind(today, today)
+		.bind(today, today, today)
 		.first<Task>();
 	if (!next) return null;
 	await db.prepare("UPDATE tasks SET follow_up = 'asked', follow_up_at = ? WHERE id = ?").bind(nowIso(now), next.id).run();
@@ -174,8 +177,56 @@ export async function weekInWords(db: D1Database, today: string, tz = 'UTC'): Pr
 	};
 }
 
-/** Sunday from 18:00, and all of Monday. */
+/** Sunday from 18:00 through Tuesday, so a missed Sunday is never lost (coach senate D15). */
 export function isWeekReviewTime(tz: string, now: Date, hour: number): boolean {
-	const dow = localWeekday(tz, now);
-	return (dow === 0 && hour >= 18) || dow === 1;
+	// Before 04:00 still belongs to the evening before, as on Today (delta pass).
+	const late = hour < 4;
+	const dow = (localWeekday(tz, now) + (late ? 6 : 0)) % 7;
+	return (dow === 0 && (late || hour >= 18)) || dow === 1 || dow === 2;
+}
+
+export { openHolds } from './file';
+
+/** The week a commitment made today belongs to: Sunday looks ahead, Monday and Tuesday mean this week. */
+export const commitmentWeek = (today: string) => (new Date(`${today}T12:00:00Z`).getUTCDay() === 0 ? addDays(weekStart(today), 7) : weekStart(today));
+
+/**
+ * The weekly session's last step (coach senate D14): up to three held tasks for
+ * the week, each with an optional if–then in the owner's words. No due date, so
+ * a lapse never becomes an overdue task; the shared cap of three still holds.
+ */
+export async function holdForWeek(db: D1Database, items: { title: string; if_then?: string | null }[], today: string, now: Date = new Date()): Promise<{ id: string; title: string }[]> {
+	const clean = items
+		.map((i) => ({ title: mechanicalClean(String(i.title ?? '')).replace(/\.$/, '').slice(0, 200), if_then: i.if_then ? String(i.if_then).trim().slice(0, 300) || null : null }))
+		.filter((i) => i.title);
+	if (!clean.length) return [];
+	if ((await openHolds(db)) + clean.length > MAX_OPEN_HOLDS) throw new InvalidInput('You can hold at most three at once. Let one go first.');
+	const week = commitmentWeek(today);
+	const made = clean.map((i) => ({ id: newId(), ...i }));
+	await db.batch(
+		made.map((m) =>
+			db
+				.prepare("INSERT INTO tasks (id, title, details, status, hold, week_of, if_then, created_at) VALUES (?, ?, '', 'todo', 1, ?, ?, ?)")
+				.bind(m.id, m.title, week, m.if_then, nowIso(now))
+		)
+	);
+	return made.map((m) => ({ id: m.id, title: m.title }));
+}
+
+/** What's held right now, for Today's quiet "Holding" line and the weekly step. */
+export async function heldNow(db: D1Database): Promise<{ id: string; title: string; if_then: string | null }[]> {
+	return (
+		await db
+			.prepare("SELECT id, title, if_then FROM tasks WHERE hold = 1 AND status != 'done' AND (follow_up IS NULL OR follow_up IN ('asked', 'still_on')) ORDER BY created_at LIMIT 3")
+			.all<{ id: string; title: string; if_then: string | null }>()
+	).results;
+}
+
+/** Who you're becoming (coach senate D13): at most three, in your words. */
+export async function becoming(db: D1Database): Promise<{ id: string; identity: string }[]> {
+	return (
+		await db
+			.prepare("SELECT id, identity FROM goals WHERE status = 'active' AND identity IS NOT NULL AND identity != '' ORDER BY created_at LIMIT 3")
+			.all<{ id: string; identity: string }>()
+	).results;
 }

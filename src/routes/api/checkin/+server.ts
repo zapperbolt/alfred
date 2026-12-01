@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { processCapture } from '$lib/server/captures';
+import { coachReply } from '$lib/server/coach';
 import { checkinDate, checkinStatus, saveCheckin } from '$lib/server/checkin';
 import { getSettings } from '$lib/server/db';
 import { momentum } from '$lib/server/momentum';
@@ -31,7 +32,15 @@ export const POST: RequestHandler = async ({ platform, request }) => {
 		{ date: b.date, answers, mood: typeof b.mood === 'number' ? b.mood : undefined, tomorrow: typeof b.tomorrow === 'string' ? b.tomorrow.slice(0, 300) : undefined, oneThing },
 		timezone
 	);
-	if (r.created && r.captureId) platform!.ctx.waitUntil(processCapture(env, r.captureId).catch(() => undefined));
+	if (r.created && r.captureId) {
+		const id = r.captureId;
+		platform!.ctx.waitUntil(
+			processCapture(env, id)
+				.catch(() => undefined)
+				.then(() => coachReply(env, id, timezone))
+				.catch(() => undefined)
+		);
+	}
 	// The day, added up, for the goodnight screen.
 	const [m, habits] = await Promise.all([momentum(env.DB, b.date, timezone), listHabits(env.DB, b.date)]);
 	const asked = habits.filter((h) => h.dueToday || h.doneToday);

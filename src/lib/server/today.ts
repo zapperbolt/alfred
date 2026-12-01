@@ -1,9 +1,10 @@
-// Today is a page, not a dashboard (senate D12): the date, one prompt, the mic,
-// and below the fold a few quiet things. No streaks, no red counts.
+// Today is a coach page (coach senate D10–D12, 2026-12-01): who you're becoming,
+// one coach line in your own words, one thing to do next, then your habits and
+// your three. Everything else waits in one fold. No streaks, no red counts.
 // Everything is read in parallel, and habits and events are read once and
 // shared with the nudges, to stay well inside the free plan's limits.
 import { promptFor } from '$lib/prompts';
-import { addDays, daysBetween, localHour, todayIn } from '$lib/time';
+import { addDays, daysBetween, localHour, localMinute, todayIn } from '$lib/time';
 import { getSettings, parseJson } from './db';
 import { listHabits } from './records/habits';
 import { onThisDay } from './records/journal';
@@ -14,7 +15,9 @@ import { getDay, morningStatusAt } from './morning';
 import { momentum } from './momentum';
 import { nudges } from './nudges';
 import { eventsBetween } from './records/events';
-import { intentionFor, isWeekReviewTime, latestPageToday, nextFollowUp, weekInWords } from './rituals';
+import { becoming, heldNow, intentionFor, isWeekReviewTime, latestPageToday, nextFollowUp, weekInWords } from './rituals';
+import { latestCoachReply } from './coach';
+import { listBlocks } from './records/blocks';
 
 export type TodayMode = 'morning' | 'day' | 'evening';
 
@@ -38,7 +41,7 @@ export async function loadToday(db: D1Database, tz: string, now: Date = new Date
 	const welcomeBack = !!lastCapture && daysBetween(lastCapture, date) >= 3;
 	const weekTime = isWeekReviewTime(tz, now, hour);
 
-	const [reflection, intention, followUp, noticed, allToday, habits, important, ago, moodPage, upcoming, day, review, checkin, fromLastNight, lastPage, week, moves] = await Promise.all([
+	const [reflection, intention, followUp, noticed, allToday, habits, important, ago, moodPage, upcoming, day, review, checkin, fromLastNight, lastPage, week, moves, blocks, reply, becomingList, held] = await Promise.all([
 		db.prepare('SELECT learnings, briefing FROM reflections WHERE date = ?').bind(addDays(date, -1)).first<{ learnings: string; briefing: string }>(),
 		intentionFor(db, date),
 		nextFollowUp(db, date, now),
@@ -64,7 +67,12 @@ export async function loadToday(db: D1Database, tz: string, now: Date = new Date
 			? db.prepare("SELECT id, date, body FROM journal WHERE quick = 0 AND type != 'intention' ORDER BY date DESC, created_at DESC").first<{ id: string; date: string; body: string }>()
 			: Promise.resolve(null),
 		weekTime ? weekInWords(db, date, tz) : Promise.resolve(null),
-		momentum(db, today, tz)
+		momentum(db, today, tz),
+		listBlocks(db, today),
+		// Alfred's latest question, while it is still fresh (coach senate D11).
+		latestCoachReply(db, new Date(now.getTime() - 36 * 3_600_000).toISOString()),
+		becoming(db),
+		heldNow(db)
 	]);
 	// Shares what was just read, so nothing is loaded twice.
 	const nudgeList = await nudges(db, tz, now, !!settings.honest, { habits, events: upcoming });
@@ -77,6 +85,7 @@ export async function loadToday(db: D1Database, tz: string, now: Date = new Date
 	return {
 		date,
 		today,
+		// Coach senate D11 (as amended in the delta pass): today's one thing, else last night's "do differently".
 		focus: intention?.body?.trim() ? { text: intention.body.trim(), journal_id: intention.id } : fromLastNight,
 		momentum: moves,
 		morning: { status: morningStatusAt(!!day, hour), day },
@@ -88,7 +97,12 @@ export async function loadToday(db: D1Database, tz: string, now: Date = new Date
 		dayHours: settings.day_hours,
 		habitsToday,
 		habitCount: habits.length,
-		nudges: nudgeList.slice(0, 2),
+		nudges: nudgeList.slice(0, 1),
+		blocks,
+		minuteNow: hour * 60 + localMinute(tz, now),
+		coachReply: reply && !reply.answer_capture_id ? reply : null,
+		becoming: becomingList,
+		held,
 		review,
 		checkin,
 		greeting,

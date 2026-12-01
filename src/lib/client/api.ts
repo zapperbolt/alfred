@@ -4,7 +4,8 @@ import type { ProposedItem } from '$lib/server/extract';
 import { idbStore, flush, type OutboxItem, type OutboxStore, type SendResult } from './outbox';
 
 export type { Capture, JournalRow, ProposedItem };
-export type CaptureView = { capture: Capture; journal: JournalRow | null };
+export type CoachReplyView = { capture_id: string; quote: string; question: string; answer_capture_id: string | null; created_at: string };
+export type CaptureView = { capture: Capture; journal: JournalRow | null; reply?: CoachReplyView | null };
 
 export class ApiError extends Error {
 	constructor(
@@ -66,7 +67,7 @@ export async function sendItem(item: OutboxItem, store: OutboxStore): Promise<Se
 	const res = await fetch('/api/captures', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ client_id: item.client_id, raw_input: raw, source })
+		body: JSON.stringify({ client_id: item.client_id, raw_input: raw, source, reply_to: item.reply_to ?? null })
 	});
 	if (res.status === 401) return 'auth';
 	if (!res.ok) return 'retry';

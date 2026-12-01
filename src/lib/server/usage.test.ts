@@ -32,6 +32,16 @@ describe('AI usage guard', () => {
 		expect(allowed('out', 'sort')).toBe(false);
 		expect(allowed('out', 'transcribe')).toBe(false);
 	});
+	it('coach replies pause first, at half the cap (coach senate D6)', async () => {
+		const kv = testKv();
+		await recordUsage(kv, ALFRED_DAILY_NEURONS * 0.5, NOW);
+		expect(await aiState(kv, NOW)).toBe('half');
+		expect(allowed('half', 'coach')).toBe(false);
+		expect(allowed('half', 'extra')).toBe(true);
+		expect(allowed('half', 'clean')).toBe(true);
+		expect(allowed('ok', 'coach')).toBe(true);
+		expect(allowed('low', 'coach')).toBe(false);
+	});
 	it('Alfred uses half of the 10,000 free daily neurons', () => {
 		expect(ALFRED_DAILY_NEURONS).toBe(5000);
 	});

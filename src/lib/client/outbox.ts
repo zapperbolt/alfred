@@ -16,6 +16,8 @@ export type OutboxItem = {
 	/** Audio: when the last chunk was saved. */
 	updated_at?: string;
 	last_error?: string;
+	/** An answer to one of Alfred's questions: the capture it answers. */
+	reply_to?: string;
 };
 
 export interface OutboxStore {
@@ -59,8 +61,8 @@ export function idbStore(): OutboxStore {
 	};
 }
 
-export async function enqueueText(store: OutboxStore, text: string): Promise<OutboxItem> {
-	const item: OutboxItem = { client_id: crypto.randomUUID(), kind: 'text', text, created_at: new Date().toISOString() };
+export async function enqueueText(store: OutboxStore, text: string, replyTo?: string | null): Promise<OutboxItem> {
+	const item: OutboxItem = { client_id: crypto.randomUUID(), kind: 'text', text, created_at: new Date().toISOString(), ...(replyTo ? { reply_to: replyTo } : {}) };
 	await store.put(item);
 	return item;
 }

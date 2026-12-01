@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { replyFor } from '$lib/server/coach';
 import { getJournal, relatedPages } from '$lib/server/records/journal';
 import type { PageServerLoad } from './$types';
 
@@ -9,5 +10,6 @@ export const load: PageServerLoad = async ({ platform, params }) => {
 	const capture = journal.source_capture_id
 		? await db.prepare('SELECT id, raw_input, source FROM captures WHERE id = ?').bind(journal.source_capture_id).first<{ id: string; raw_input: string; source: string }>()
 		: null;
-	return { journal, capture, related: await relatedPages(db, journal.id) };
+	const [related, reply] = await Promise.all([relatedPages(db, journal.id), capture ? replyFor(db, capture.id) : null]);
+	return { journal, capture, related, reply };
 };

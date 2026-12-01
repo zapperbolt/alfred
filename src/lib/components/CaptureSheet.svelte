@@ -8,7 +8,8 @@
 	import { RecorderError, startRecording, type Recording } from '$lib/client/recorder';
 	import { sheet } from '$lib/client/sheet.svelte';
 	import EntryPage from './EntryPage.svelte';
-	import NoticedChips from './NoticedChips.svelte';
+	import CoachReply from './CoachReply.svelte';
+import NoticedChips from './NoticedChips.svelte';
 
 	let { autostart = true }: { autostart?: boolean } = $props();
 
@@ -33,7 +34,7 @@
 	async function record() {
 		error = '';
 		try {
-			recording = await startRecording({ store: outbox(), clientId: crypto.randomUUID() });
+			recording = await startRecording({ store: outbox(), clientId: crypto.randomUUID(), replyTo: sheet.replyTo });
 			elapsed = 0;
 			const startedAt = Date.now();
 			// A quick tick so the level bar moves with the voice; the clock still shows whole seconds.
@@ -100,7 +101,7 @@
 		sending = true;
 		error = '';
 		try {
-			const item = await enqueueText(outbox(), t);
+			const item = await enqueueText(outbox(), t, sheet.replyTo);
 			text = '';
 			await deliver(item.client_id);
 		} catch {
@@ -115,7 +116,10 @@
 		view = await api.capture(id);
 		const started = Date.now();
 		const tick = async () => {
-			if (!view || view.capture.status !== 'processing') return;
+			if (!view) return;
+			// After sorting, keep listening a little longer for Alfred's reply (coach senate D1).
+			const waitingForReply = !view.reply && !view.capture.reply_to && Date.now() - started < 30_000;
+			if (view.capture.status !== 'processing' && !waitingForReply) return;
 			if (Date.now() - started > 60_000) {
 				note = 'Still working — check back in the Inbox.';
 				return;
@@ -190,6 +194,9 @@
 				<p class="text-sm text-muted">Alfred is reading…</p>
 			{:else}
 				<NoticedChips bind:this={chips} capture={view.capture} onchange={(c) => view && (view = { ...view, capture: c })} />
+			{/if}
+			{#if view.reply}
+				<CoachReply reply={view.reply} class="mt-5" onanswer={() => view?.reply && sheet.answer(view.reply.capture_id, view.reply.question)} />
 			{/if}
 			<div class="mt-6 flex justify-end"><button type="button" class="btn" onclick={close}>Done</button></div>
 		{:else}

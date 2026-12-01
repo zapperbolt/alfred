@@ -1,7 +1,8 @@
 import { error, json } from '@sveltejs/kit';
 import { getSettings } from '$lib/server/db';
+import { dismissNudge } from '$lib/server/nudges';
 import { InvalidInput } from '$lib/server/records/util';
-import { answerFollowUp, answerOneThing, saveGoodThing, saveIntention, setMood, startFresh, undoStartFresh, type FreshUndo } from '$lib/server/rituals';
+import { answerFollowUp, holdForWeek, answerOneThing, saveGoodThing, saveIntention, setMood, startFresh, undoStartFresh, type FreshUndo } from '$lib/server/rituals';
 import { isIsoDate, todayIn } from '$lib/time';
 import type { RequestHandler } from './$types';
 
@@ -32,6 +33,15 @@ export const POST: RequestHandler = async ({ platform, request }) => {
 			case 'good-thing':
 				if (!text.trim()) throw new InvalidInput('Write one good thing.');
 				return json(await saveGoodThing(db, text, timezone));
+			case 'hold-week': {
+				const items = Array.isArray(b.items) ? (b.items as unknown[]).slice(0, 3) : [];
+				const ok = items.filter((i): i is { title: string; if_then?: string } => !!i && typeof i === 'object' && typeof (i as { title?: unknown }).title === 'string');
+				return json({ made: await holdForWeek(db, ok, today) });
+			}
+			case 'dismiss-nudge':
+				if (typeof b.key !== 'string' || !b.key || b.key.length > 120) throw new InvalidInput('Bad nudge');
+				await dismissNudge(db, b.key, today);
+				return json({ ok: true });
 			case 'start-fresh':
 				return json({ undo: await startFresh(db, today) });
 			case 'undo-fresh': {

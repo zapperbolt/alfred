@@ -9,6 +9,7 @@
 	import Section from '$lib/components/ui/Section.svelte';
 	import { addDays } from '$lib/time';
 	import EventForm, { KINDS, type EventDraft } from './EventForm.svelte';
+	import DayHours from './DayHours.svelte';
 
 	let { data } = $props();
 
@@ -22,6 +23,22 @@
 		selected = data.day;
 	});
 	let adding = $state(false);
+	let view = $state<'hours' | 'list'>('hours');
+	$effect(() => {
+		try {
+			if (localStorage.getItem('calendar-view') === 'list') view = 'list';
+		} catch {
+			/* storage unavailable: hours */
+		}
+	});
+	function setView(v: 'hours' | 'list') {
+		view = v;
+		try {
+			localStorage.setItem('calendar-view', v);
+		} catch {
+			/* fine */
+		}
+	}
 	let editId = $state<string | null>(null);
 	let error = $state('');
 
@@ -104,9 +121,10 @@
 
 <svelte:head><title>Calendar · Alfred</title></svelte:head>
 
-<main class="page">
+<main class="page wide">
 	<PageHeader title="Calendar" back={{ href: '/more', label: 'More' }} />
 
+	<div class="dash">
 	<div class="flex flex-col gap-3">
 		<MonthNav month={data.month} max="9999-12" onchange={(m) => go({ month: m })} />
 		<div class="grid grid-cols-7 gap-1">
@@ -144,12 +162,28 @@
 		</div>
 	</div>
 
+	<div>
 	<Section title={long(selected)}>
 		{#snippet action()}
-			{#if !adding}
+			{#if !adding && view === 'list'}
 				<button type="button" class="btn-text accent" onclick={() => ((adding = true), (editId = null))}><Icon name="plus" size={18} />Add event</button>
 			{/if}
 		{/snippet}
+
+		<!-- Coach senate D17: tap a day, see its hours. The list stays one tap away. -->
+		<div class="grid grid-cols-2 rounded-xl bg-well p-1" role="tablist" aria-label="Day view">
+			{#each [['hours', 'Hours'], ['list', 'List']] as [id, label] (id)}
+				<button type="button" role="tab" aria-selected={view === id} class="h-9 rounded-lg text-sm font-medium {view === id ? 'bg-card text-ink shadow-sm' : 'text-muted'}" onclick={() => setView(id as 'hours' | 'list')}>{label}</button>
+			{/each}
+		</div>
+
+		{#if view === 'hours'}
+			{#if selected === data.day}
+				<DayHours date={selected} today={data.today} minuteNow={data.minuteNow} blocks={data.blocks} events={day.events} tray={data.tray} suggestion={data.suggestion} />
+			{:else}
+				<p class="text-sm text-muted">Loading the day…</p>
+			{/if}
+		{:else}
 
 		{#if adding}
 			<EventForm
@@ -229,5 +263,8 @@
 				{/if}
 			</div>
 		{/if}
+		{/if}
 	</Section>
+	</div>
+	</div>
 </main>

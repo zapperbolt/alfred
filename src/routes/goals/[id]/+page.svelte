@@ -143,6 +143,19 @@
 <main class="page">
 	<PageHeader title={g.title} subtitle={g.why || undefined} back={{ href: '/goals', label: 'Goals' }} />
 
+	<!-- Who you're becoming (coach senate D13): one line in your words, shown on Today and Progress. -->
+	<label class="card flex flex-col gap-1.5">
+		<span class="label">Who are you becoming?</span>
+		<input
+			class="field serif text-lg"
+			value={g.identity ?? ''}
+			maxlength="120"
+			placeholder="e.g. Someone who shows up, even on late nights"
+			onchange={(e) => save({ identity: e.currentTarget.value.trim() || null })}
+		/>
+		<span class="text-xs text-muted">Up to three of these show at the top of Today.</span>
+	</label>
+
 	{#if g.measured}
 		<Section card>
 			<div class="flex items-end justify-between gap-4">

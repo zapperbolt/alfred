@@ -47,6 +47,19 @@
 
 <main class="page wide">
 	<PageHeader title="Progress" subtitle="What showing up is adding up to." />
+	{#if data.becoming.length}
+		<section class="flex flex-col gap-2" aria-label="Who you are becoming">
+			<span class="eyebrow">Becoming</span>
+			<ul class="flex flex-col gap-1">
+				{#each data.becoming as g (g.id)}<li><a href="/goals/{g.id}" class="serif text-xl leading-snug hover:text-accent">{g.identity}</a></li>{/each}
+			</ul>
+		</section>
+	{:else}
+		<a href="/goals" class="card flex items-center justify-between gap-3 text-sm">
+			<span><span class="font-semibold">Who are you becoming?</span> <span class="text-muted">Add a line to a goal, in your words.</span></span>
+			<Icon name="right" size={16} class="shrink-0 text-faint" />
+		</a>
+	{/if}
 	<div class="dash">
 	<div>
 

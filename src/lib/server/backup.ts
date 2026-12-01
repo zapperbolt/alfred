@@ -2,7 +2,7 @@
 // passcode hash never leave the database.
 import { nowIso } from './db';
 
-const TABLES = ['captures', 'journal', 'tasks', 'goals', 'goal_log', 'habits', 'habit_log', 'notes', 'people', 'events', 'days', 'reviews', 'reflections'] as const;
+const TABLES = ['captures', 'journal', 'tasks', 'goals', 'goal_log', 'habits', 'habit_log', 'notes', 'people', 'events', 'days', 'reviews', 'reflections', 'coach_replies', 'blocks'] as const;
 const KEEP = 8;
 
 export async function exportAll(db: D1Database): Promise<Record<string, unknown[]>> {

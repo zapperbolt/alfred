@@ -28,6 +28,9 @@ export type Task = {
 	subtasks: Subtask[];
 	estimate_min: number | null;
 	postponed: number;
+	/** Weekly commitments (coach senate D14): the plan, in the owner's words, and the week it belongs to. */
+	if_then?: string | null;
+	week_of?: string | null;
 };
 type Row = Omit<Task, 'subtasks'> & { subtasks: string };
 const toTask = (r: Row): Task => ({ ...r, subtasks: parseJson<Subtask[]>(r.subtasks, []) });

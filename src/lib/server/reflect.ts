@@ -7,11 +7,11 @@ import { DEFAULT_CHAT_MODEL, runJson, type AiRunner } from './ai';
 import { getSettings, nowIso } from './db';
 import { aiState, allowed } from './usage';
 
-const BANNED = ['journey', "it's important", 'it is important', 'remember to', 'embrace', 'self-care', "you've got this", 'you got this', 'proud of you', 'keep it up'];
+export const BANNED = ['journey', "it's important", 'it is important', 'remember to', 'embrace', 'self-care', "you've got this", 'you got this', 'proud of you', 'keep it up'];
 
 export type Learning = { quote: string; source_id: string; question: string };
 
-const norm = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
+export const norm = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
 
 const NEGATION_BEFORE = /(?:^|\s)(?:not|no|never|don't|didn't|isn't|wasn't|can't|won't|wouldn't|couldn't|shouldn't|doesn't|aren't|weren't|hardly)\s*$/;
 
@@ -19,7 +19,7 @@ const NEGATION_BEFORE = /(?:^|\s)(?:not|no|never|don't|didn't|isn't|wasn't|can't
  * The quote appears in the text as whole words, and is not the tail of a negated
  * phrase: "happy with work" is not in "unhappy with work" or "not happy with work".
  */
-function quotedWhole(text: string, q: string): boolean {
+export function quotedWhole(text: string, q: string): boolean {
 	const esc = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	for (const m of text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}'])${esc}(?![\\p{L}\\p{N}'])`, 'gu'))) {
 		if (!NEGATION_BEFORE.test(text.slice(Math.max(0, m.index! - 20), m.index!))) return true;
@@ -121,4 +121,9 @@ export async function lapseFollowUps(db: D1Database, today: string, tz: string):
 	const asked = (await db.prepare("SELECT id, follow_up_at FROM tasks WHERE follow_up = 'asked'").all<{ id: string; follow_up_at: string }>()).results;
 	const stale = asked.filter((t) => todayIn(tz, new Date(t.follow_up_at)) < today);
 	if (stale.length) await db.batch(stale.map((t) => db.prepare('UPDATE tasks SET hold = 0, follow_up = NULL, follow_up_at = NULL WHERE id = ?').bind(t.id)));
+	// A weekly commitment ends with its week, asked or not, "still on" or not (coach senate D14, delta pass).
+	await db
+		.prepare("UPDATE tasks SET hold = 0 WHERE hold = 1 AND week_of IS NOT NULL AND date(week_of, '+6 days') < ? AND (follow_up IS NULL OR follow_up IN ('asked', 'still_on'))")
+		.bind(today)
+		.run();
 }

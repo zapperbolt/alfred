@@ -14,6 +14,8 @@ export type Goal = {
 	title: string;
 	details: string;
 	why: string;
+	/** Who you're becoming, in your words (coach senate D13). */
+	identity: string | null;
 	horizon: 'short_term' | 'long_term' | null;
 	status: 'active' | 'paused' | 'done' | 'dropped';
 	target_date: string | null;
@@ -86,8 +88,8 @@ export async function deleteGoalLog(db: D1Database, id: string): Promise<void> {
 	await db.prepare('DELETE FROM goal_log WHERE id = ?').bind(id).run();
 }
 
-type GoalInput = Partial<Pick<Goal, 'title' | 'details' | 'why' | 'horizon' | 'status' | 'target_date' | 'milestones' | 'unit' | 'start_value' | 'target_value'>>;
-const COLUMNS = ['title', 'details', 'why', 'horizon', 'status', 'target_date', 'milestones', 'unit', 'start_value', 'target_value', 'done_at'] as const;
+type GoalInput = Partial<Pick<Goal, 'title' | 'details' | 'why' | 'identity' | 'horizon' | 'status' | 'target_date' | 'milestones' | 'unit' | 'start_value' | 'target_value'>>;
+const COLUMNS = ['title', 'details', 'why', 'identity', 'horizon', 'status', 'target_date', 'milestones', 'unit', 'start_value', 'target_value', 'done_at'] as const;
 
 const num = (v: unknown, field: string) => {
 	if (v === undefined || v === null) return v;
@@ -102,6 +104,7 @@ function check(input: GoalInput, requireTitle: boolean, before: Goal | null, now
 		title: cleanText(input.title, 200, 'title', requireTitle),
 		details: cleanText(input.details, 4000, 'details'),
 		why: cleanText(input.why, 1000, 'why'),
+		identity: input.identity === undefined ? undefined : input.identity === null ? null : cleanText(input.identity, 120, 'identity') || null,
 		start_value: num(input.start_value, 'start'),
 		target_value: num(input.target_value, 'target')
 	};

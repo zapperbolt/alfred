@@ -2,6 +2,8 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { api, ApiError } from '$lib/client/api';
 	import EntryPage from '$lib/components/EntryPage.svelte';
+	import CoachReply from '$lib/components/CoachReply.svelte';
+	import { sheet } from '$lib/client/sheet.svelte';
 	import PageHeader from '$lib/components/ui/PageHeader.svelte';
 
 	let { data } = $props();
@@ -58,6 +60,7 @@
 		</div>
 	{:else}
 		<div class="card"><EntryPage journal={data.journal} raw={data.capture?.raw_input ?? data.journal.body} /></div>
+		{#if data.reply}<CoachReply reply={data.reply} onanswer={() => data.reply && sheet.answer(data.reply.capture_id, data.reply.question)} />{/if}
 		<div class="flex flex-wrap gap-2">
 			<button type="button" class="chip" onclick={() => ((draft = data.journal.body), (editing = true))}>Edit</button>
 			{#if data.capture}<a class="chip" href="/inbox/{data.capture.id}">What Alfred noticed</a>{/if}

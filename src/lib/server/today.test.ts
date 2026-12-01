@@ -100,14 +100,15 @@ describe('loadToday', () => {
 		await seed(db);
 		expect((await loadToday(db, TZ, at('2026-11-30T10:00:00'))).weekInWords).toBeNull();
 	});
-	it('week in words only Sunday evening and Monday', async () => {
+	it('week in words from Sunday evening through Tuesday (coach senate D15)', async () => {
 		const db = testDb();
 		await seed(db);
 		await db.prepare("INSERT INTO journal (id, date, title, body, created_at) VALUES ('w1', '2026-11-25', 't', 'A long walk home cleared my head today.', '2026-11-25T10:00:00Z'), ('w2', '2026-11-29', 't', 'Sunday felt slow and kind to me today.', '2026-11-29T10:00:00Z')").run();
 		expect((await loadToday(db, TZ, at('2026-11-29T19:00:00'))).weekInWords).not.toBeNull(); // Sunday evening
 		expect((await loadToday(db, TZ, at('2026-11-29T10:00:00'))).weekInWords).toBeNull(); // Sunday morning
 		expect((await loadToday(db, TZ, at('2026-11-30T10:00:00'))).weekInWords).not.toBeNull(); // Monday
-		expect((await loadToday(db, TZ, at('2026-12-01T10:00:00'))).weekInWords).toBeNull(); // Tuesday
+		expect((await loadToday(db, TZ, at('2026-12-01T10:00:00'))).weekInWords).not.toBeNull(); // Tuesday
+		expect((await loadToday(db, TZ, at('2026-12-02T10:00:00'))).weekInWords).toBeNull(); // Wednesday
 	});
 	it('at most one follow-up, only for held tasks', async () => {
 		const db = testDb();

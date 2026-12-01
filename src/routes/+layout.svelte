@@ -10,38 +10,14 @@
 	import CaptureSheet from '$lib/components/CaptureSheet.svelte';
 	import CheckinFlow from '$lib/components/CheckinFlow.svelte';
 	import MicButton from '$lib/components/MicButton.svelte';
-	import Icon, { type IconName } from '$lib/components/ui/Icon.svelte';
+	import Icon from '$lib/components/ui/Icon.svelte';
+	import { SIDE, TABS, showMic, sideActive, tabFor } from '$lib/nav';
 	import { checkin } from '$lib/client/checkin.svelte';
 
 	let { data, children } = $props();
 	let online = $state(true);
 
-	const TABS: { href: string; label: string; icon: IconName }[] = [
-		{ href: '/', label: 'Today', icon: 'sun' },
-		{ href: '/tasks', label: 'Tasks', icon: 'check' },
-		{ href: '/journal', label: 'Journal', icon: 'book' },
-		{ href: '/progress', label: 'Progress', icon: 'trend' },
-		{ href: '/more', label: 'More', icon: 'grid' }
-	];
-	const SIDE = [
-		...TABS.slice(0, 4),
-		{ href: '/habits', label: 'Habits' },
-		{ href: '/goals', label: 'Goals' },
-		{ href: '/calendar', label: 'Calendar' },
-		{ href: '/notes', label: 'Notes' },
-		{ href: '/people', label: 'People' },
-		{ href: '/settings', label: 'Settings' }
-	];
-	const MORE = ['/more', '/habits', '/calendar', '/goals', '/people', '/notes', '/inbox', '/settings'];
-	const PROGRESS = ['/progress', '/reviews', '/timeline', '/ask'];
-	const active = (href: string) =>
-		href === '/'
-			? page.url.pathname === '/'
-			: href === '/more'
-				? MORE.some((p) => page.url.pathname.startsWith(p))
-				: href === '/progress'
-					? PROGRESS.some((p) => page.url.pathname.startsWith(p))
-					: page.url.pathname.startsWith(href);
+	const active = (href: string) => tabFor(page.url.pathname) === href;
 
 	async function send() {
 		if (!navigator.onLine) return;
@@ -91,8 +67,8 @@
 			{#each SIDE as t (t.href)}
 				<a
 					href={t.href}
-					class="flex h-10 shrink-0 items-center rounded-xl px-3 text-sm transition-colors {active(t.href) ? 'bg-well font-semibold text-ink' : 'text-muted hover:bg-well/60 hover:text-ink'}"
-					aria-current={active(t.href) ? 'page' : undefined}>{t.label}</a
+					class="flex h-10 shrink-0 items-center rounded-xl px-3 text-sm transition-colors {sideActive(page.url.pathname, t.href) ? 'bg-well font-semibold text-ink' : 'text-muted hover:bg-well/60 hover:text-ink'}"
+					aria-current={sideActive(page.url.pathname, t.href) ? 'page' : undefined}>{t.label}</a
 				>
 			{/each}
 		</nav>
@@ -111,7 +87,7 @@
 			</a>
 		{/each}
 	</nav>
-	{#if !checkin.open}<MicButton />{/if}
+	{#if !checkin.open && showMic(page.url.pathname)}<MicButton />{/if}
 	<CaptureSheet />
 	<CheckinFlow />
 {:else}

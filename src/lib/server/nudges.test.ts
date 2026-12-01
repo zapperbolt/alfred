@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getDay, morningStatus, saveMorning } from './morning';
-import { nudges } from './nudges';
+import { dismissNudge, nudges } from './nudges';
 import { createEvent } from './records/events';
 import { createGoal } from './records/goals';
 import { createHabit } from './records/habits';
@@ -42,12 +42,29 @@ describe('morning check-in', () => {
 });
 
 describe('nudges', () => {
-	it('notices three days without writing', async () => {
+	it('never counts days without writing: welcome back covers that (coach senate D12)', async () => {
 		const db = testDb();
-		await page(db, '2026-11-26');
-		expect(await keys(db)).toContain('journal');
-		await page(db, '2026-11-29');
+		await page(db, '2026-11-20');
 		expect(await keys(db)).not.toContain('journal');
+		expect(await keys(db, MORNING, true)).not.toContain('journal');
+	});
+	it('honest mode asks, it never scolds (coach senate D12)', async () => {
+		const db = testDb();
+		await createGoal(db, { title: 'Run a 10k' }, OLD);
+		await createHabit(db, { name: 'Swim', schedule: 'weekly', target_per_week: 3 }, OLD);
+		const t = await createTask(db, { title: 'Call the bank', due_date: '2026-11-20' }, OLD);
+		for (const d of ['2026-11-21', '2026-11-22', '2026-11-23']) await updateTask(db, t.id, { due_date: d });
+		const sunday = new Date('2026-12-06T01:15:00Z');
+		const texts = (await nudges(db, TZ, sunday, true)).map((n) => n.text).join(' | ');
+		for (const bad of ['just a wish', 'No more', 'avoiding', 'Do it today or let it go']) expect(texts).not.toContain(bad);
+	});
+	it('a nudge dismissed this week stays away until next week', async () => {
+		const db = testDb();
+		await createGoal(db, { title: 'Run a 10k' }, OLD);
+		const n = (await nudges(db, TZ, MORNING)).find((x) => x.key.startsWith('goal:'))!;
+		await dismissNudge(db, n.key, '2026-11-30');
+		expect(await keys(db)).not.toContain(n.key);
+		expect(await keys(db, new Date('2026-12-07T01:15:00Z'))).toContain(n.key);
 	});
 	it('asks about a task pushed back three times', async () => {
 		const db = testDb();

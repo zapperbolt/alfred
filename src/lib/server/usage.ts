@@ -6,10 +6,12 @@
 export const FREE_DAILY_NEURONS = 10_000;
 export const ALFRED_DAILY_NEURONS = FREE_DAILY_NEURONS / 2;
 const LOW_AT = 0.7;
+/** Coach replies pause first, so learnings and Ask keep priority (coach senate D6). */
+const HALF_AT = 0.5;
 
-export type AiState = 'ok' | 'low' | 'out';
+export type AiState = 'ok' | 'half' | 'low' | 'out';
 /** sort = extraction, clean = tidying an entry, extra = Ask, learnings, Generate now. */
-export type AiUse = 'sort' | 'transcribe' | 'clean' | 'extra';
+export type AiUse = 'sort' | 'transcribe' | 'clean' | 'extra' | 'coach';
 
 const key = (now: Date) => `ai:${now.toISOString().slice(0, 10)}`;
 
@@ -42,10 +44,12 @@ export async function aiState(kv: KVNamespace, now: Date = new Date()): Promise<
 	const used = await usageToday(kv, now);
 	if (used >= ALFRED_DAILY_NEURONS) return 'out';
 	if (used >= ALFRED_DAILY_NEURONS * LOW_AT) return 'low';
+	if (used >= ALFRED_DAILY_NEURONS * HALF_AT) return 'half';
 	return 'ok';
 }
 
 export function allowed(state: AiState, use: AiUse): boolean {
 	if (use === 'sort' || use === 'transcribe') return state !== 'out';
-	return state === 'ok';
+	if (use === 'coach') return state === 'ok';
+	return state === 'ok' || state === 'half';
 }

@@ -27,7 +27,7 @@ export type Recording = {
 	level(): number;
 };
 
-export async function startRecording(opts: { store: OutboxStore; clientId: string; segmentMs?: number; sliceMs?: number }): Promise<Recording> {
+export async function startRecording(opts: { store: OutboxStore; clientId: string; segmentMs?: number; sliceMs?: number; replyTo?: string | null }): Promise<Recording> {
 	const MR = (globalThis as { MediaRecorder?: typeof MediaRecorder }).MediaRecorder;
 	if (!MR || !navigator.mediaDevices?.getUserMedia) throw new RecorderError('unsupported');
 	let stream: MediaStream;
@@ -37,7 +37,7 @@ export async function startRecording(opts: { store: OutboxStore; clientId: strin
 		throw new RecorderError(e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'denied' : 'failed');
 	}
 	const mime = chooseMime() ?? '';
-	const item: OutboxItem = { client_id: opts.clientId, kind: 'audio', parts: [], texts: [], finalised: false, created_at: new Date().toISOString() };
+	const item: OutboxItem = { client_id: opts.clientId, kind: 'audio', parts: [], texts: [], finalised: false, created_at: new Date().toISOString(), ...(opts.replyTo ? { reply_to: opts.replyTo } : {}) };
 	let writes = Promise.resolve();
 	const save = () => (writes = writes.then(() => opts.store.put({ ...item, updated_at: new Date().toISOString(), parts: item.parts!.map((p) => ({ ...p, chunks: [...p.chunks] })) })));
 
